@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { NetworkBadge } from "@/components/layout/network-badge";
 import { LoginScreen } from "@/components/auth/login-screen";
+import { DuePrompt } from "@/components/scheduled/due-prompt";
 import { useGuestMode } from "@/lib/auth/guest-mode";
 
 /** 不需要先登入就能開啟的頁面（信件連結的落地頁） */
@@ -77,6 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
           {/* 頁面內容只在用戶端開啟本機資料庫後渲染（本機優先：資料不在伺服器上） */}
           {ready ? children : !error && <div className="h-14" aria-busy="true" />}
+          {ready && !PUBLIC_PATHS.includes(path) && <DuePrompt />}
         </div>
       </main>
 

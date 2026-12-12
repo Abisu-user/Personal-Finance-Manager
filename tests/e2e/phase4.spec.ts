@@ -114,24 +114,47 @@ test("重複交易：自動記帳與到期確認（可改金額）", async ({ pa
   await expect(page.getByText("已建立重複交易").last()).toBeVisible();
   await expect(page.getByRole("button", { name: /房租/ })).toContainText("每月");
 
-  // 需確認：到期後出現在首頁提醒
-  await page.getByRole("button", { name: "新增", exact: true }).click();
-  d = page.getByRole("dialog", { name: "新增重複交易" });
-  await d.getByPlaceholder("例如：房租").fill("電費");
-  await d.getByPlaceholder("0").fill("800");
-  await d.getByLabel("扣款帳戶").selectOption({ label: "銀行" });
-  await d.getByLabel("分類").selectOption({ label: "日常生活" });
-  await d.getByRole("button", { name: "建立" }).click();
-  await expect(page.getByText("已建立重複交易").last()).toBeVisible();
+  // 需確認：電費、水費。到期後打開 App 自動跳出確認
+  for (const [name, amt, cat] of [["電費", "800", "日常生活"], ["水費", "300", "日常生活"]]) {
+    await page.getByRole("button", { name: "新增", exact: true }).click();
+    d = page.getByRole("dialog", { name: "新增重複交易" });
+    await d.getByPlaceholder("例如：房租").fill(name);
+    await d.getByPlaceholder("0").fill(amt);
+    await d.getByLabel("扣款帳戶").selectOption({ label: "銀行" });
+    await d.getByLabel("分類").selectOption({ label: cat });
+    await d.getByRole("button", { name: "建立" }).click();
+    await expect(page.getByText("已建立重複交易").last()).toBeVisible();
+  }
+  // 重複交易頁本身不跳出
+  await expect(page.getByRole("dialog", { name: "今天要記帳嗎？" })).toHaveCount(0);
 
+  await page.goto("/transactions");
+  const prompt = page.getByRole("dialog", { name: "今天要記帳嗎？" });
+  await expect(prompt).toBeVisible();
+  const power = prompt.getByRole("listitem", { name: "電費 到期確認" });
+  await power.getByLabel("電費 金額").fill("950");
+  await power.getByRole("button", { name: "記帳" }).click();
+  await expect(page.getByText("已記帳：電費")).toBeVisible();
+  await expect(prompt.getByRole("listitem", { name: "電費 到期確認" })).toHaveCount(0);
+  await expect(prompt.getByRole("listitem", { name: "水費 到期確認" })).toBeVisible();
+
+  // 稍後：這次開啟期間不再跳出，首頁提醒仍列出
+  await prompt.getByRole("button", { name: /稍後/ }).click();
+  await expect(prompt).toHaveCount(0);
   await page.goto("/");
-  const reminders = page.getByRole("region", { name: "提醒" });
-  await reminders.getByRole("button", { name: /電費/ }).click();
-  const c = page.getByRole("dialog", { name: "確認重複交易" });
-  await c.getByLabel("這一次的金額").fill("950");
-  await c.getByRole("button", { name: "確認記帳" }).click();
-  await expect(page.getByText("已記帳")).toBeVisible();
-  await expect(page.getByRole("region", { name: "提醒" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "今天要記帳嗎？" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "提醒" })).toContainText("水費");
+
+  // 下次打開 App（新分頁）會再提醒水費，電費已確認不再出現
+  const again = await page.context().newPage();
+  await again.goto("/");
+  const p2 = again.getByRole("dialog", { name: "今天要記帳嗎？" });
+  await expect(p2.getByRole("listitem", { name: "水費 到期確認" })).toBeVisible();
+  await expect(p2.getByRole("listitem", { name: "電費 到期確認" })).toHaveCount(0);
+  await p2.getByRole("listitem", { name: "水費 到期確認" }).getByRole("button", { name: "略過" }).click();
+  await expect(again.getByText("已略過：水費")).toBeVisible();
+  await expect(p2).toHaveCount(0);
+  await again.close();
 
   // 房租 12000＋電費 950；重新整理不會重複記帳
   await page.reload();
