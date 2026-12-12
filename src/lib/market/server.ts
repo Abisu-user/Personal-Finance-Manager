@@ -25,7 +25,7 @@ async function fetchMonthUncached(symbol: string, month: string, hint: TwMarket 
   return null;
 }
 
-/** 已結束的月份：資料不會再變，長時間快取（所有使用者共用） */
+/** 已結束的月份：資料不會再變，長時間快取 */
 export async function fetchPastMonth(symbol: string, month: string, hint: TwMarket | null) {
   "use cache";
   cacheLife({ stale: 86400, revalidate: 30 * 86400, expire: 60 * 86400 });

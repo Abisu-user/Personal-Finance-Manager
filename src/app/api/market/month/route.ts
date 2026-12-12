@@ -4,7 +4,7 @@ import { MONTH_RE, SYMBOL_RE, type TwMarket } from "@/lib/market/parse";
 /**
  * 台股月行情轉接：GET /api/market/month?symbol=0050&month=2026-12[&market=TW|TWO]
  * 只轉送證交所／櫃買中心的公開收盤資料，不接收也不回傳任何使用者財務資料。
- * 已結束的月份長期快取（所有人共用），本月 30 分鐘。
+ * 伺服器端快取：已結束的月份 30 天，本月 30 分鐘。
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
