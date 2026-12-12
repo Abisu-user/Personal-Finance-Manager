@@ -128,6 +128,17 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 
 套用前以交易回滾方式試跑：上傳寫入、過期版本衝突、錯誤回報、拉取數值以字串回傳皆正常。套用後檢查：兩表 RLS 開啟、各 3 條政策、2 個觸發器、anon 無讀取權限；既有資料不變（3 帳戶／19 分類／1 交易）。
 
-**已知（既有問題，待處理）**：Supabase 預設權限讓 `authenticated` 對 public 所有資料表都有 DELETE 與 TRUNCATE 權限（RLS 未設 DELETE 政策時 DELETE 實際刪不到資料；TRUNCATE 不經過 RLS，但 REST API 不提供 TRUNCATE）。另外舊表 accounts、categories、transactions 有 2026-11-04 建立的 DELETE 政策。建議另開 Migration 收回。
-
 **部署順序**：必須先套用 Migration 004，再部署 Phase 4 程式；否則已開同步的裝置上傳重複交易／分期時會被伺服器拒絕（顯示在同步中心的失敗項目，資料仍在本機，不會遺失）。
+
+
+## Migration 005：收回不需要的資料表權限（2026-12-12 已套用為 `revoke_delete_privileges`）
+
+檔案：`supabase/migrations/20261213100000_revoke_delete_privileges.sql`。不修改、不刪除任何資料。
+
+- 所有 public 資料表：收回 anon／authenticated 的 DELETE、TRUNCATE、REFERENCES、TRIGGER（Supabase 預設會給；TRUNCATE 會略過 RLS）。
+- accounts、categories、transactions（舊表）的 `*_manage_own`（FOR ALL）政策改為 `*_select_own`、`*_insert_own`、`*_update_own`，條件相同。
+- `ALTER DEFAULT PRIVILEGES FOR ROLE postgres`：之後 Migration 建立的新表預設只給 anon／authenticated SELECT、INSERT、UPDATE（各 Migration 仍須明確 GRANT 並啟用 RLS）。
+- 試跑（交易回滾）：直接 DELETE／TRUNCATE 被拒、讀取自己的資料、sync_pull、sync_push 修改皆正常。
+- 套用後檢查：0 張表有 DELETE／TRUNCATE 權限、0 條 ALL／DELETE 政策、每張表 SELECT／INSERT／UPDATE 完整；資料不變（4 帳戶／19 分類／4 交易／1 重複交易／1 分期）。
+- 安全建議剩下兩項，皆為已知且接受：`delete_my_account` 可由登入者執行（刪除自己帳號的功能所需）；外洩密碼檢查未開啟（使用者決定，可能需付費方案）。
+- 刪除帳號（`delete_my_account`）未在試跑中實際執行（會真的刪除帳號）；其以 SECURITY DEFINER 與 ON DELETE CASCADE 刪除，不依賴被收回的權限。
