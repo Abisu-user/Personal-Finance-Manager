@@ -94,3 +94,53 @@ test("錯誤的備份檔：說明原因且不寫入", async ({ page }) => {
   await expect(sheet).toContainText("這不是本 App 的備份檔");
   await expect(sheet).toContainText("沒有寫入任何資料");
 });
+
+test("財務分析：收支、占比點選查看交易、資產、月報與年報", async ({ page }) => {
+  await setup(page); // 錢包 1000、便當 120（餐飲）
+  await page.goto(`/add?quick=1&type=income&amount=30000&category=${encodeURIComponent("薪資")}&title=${encodeURIComponent("十二月薪水")}`);
+  await expect(page.getByLabel("金額")).toHaveValue("30000");
+  await page.getByRole("button", { name: "儲存", exact: true }).click();
+  await expect(page.getByText("已記帳")).toBeVisible();
+  await page.goto(`/add?quick=1&amount=80&category=${encodeURIComponent("交通")}&title=${encodeURIComponent("捷運")}`);
+  await page.getByRole("button", { name: "儲存", exact: true }).click();
+  await expect(page.getByText("已記帳")).toBeVisible();
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "分析", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "財務分析" })).toBeVisible();
+  const overview = page.getByRole("region", { name: "收支概況" });
+  await expect(overview).toContainText("30,000");
+  await expect(overview).toContainText("200");
+
+  // 支出占比：點「餐飲」看到對應交易
+  const shares = page.getByRole("region", { name: "支出占比" });
+  await expect(shares.getByRole("link", { name: /餐飲.*60%/ })).toBeVisible();
+  await shares.getByRole("link", { name: /^餐飲/ }).click();
+  await expect(page).toHaveURL(/\/transactions\?/);
+  await expect(page.getByRole("button", { name: /便當/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /捷運/ })).toHaveCount(0);
+
+  // 收支趨勢：點長條顯示當日數值與查看交易
+  await page.goto("/analysis");
+  const trend = page.getByRole("region", { name: "收支趨勢" });
+  await trend.getByRole("button", { name: /支出 \$200/ }).click();
+  await expect(trend.getByRole("link", { name: "查看交易" })).toBeVisible();
+
+  // 資產
+  await page.getByRole("tab", { name: "資產" }).click();
+  await expect(page.getByRole("region", { name: "資產總覽" })).toContainText("30,800");
+  await expect(page.getByRole("region", { name: "資產配置" })).toContainText("現金");
+
+  // 投資：沒有紀錄時的說明
+  await page.getByRole("tab", { name: "投資" }).click();
+  await expect(page.getByText("還沒有投資紀錄")).toBeVisible();
+
+  // 月報與年報
+  await page.getByRole("tab", { name: "報表" }).click();
+  await expect(page.getByRole("region", { name: /月收支$/ })).toContainText("30,000");
+  await expect(page.getByRole("region", { name: "最大筆支出" })).toContainText("便當");
+  await page.getByRole("radio", { name: "年報" }).click();
+  await expect(page.getByRole("region", { name: /年收支$/ })).toContainText("29,800");
+  await page.getByRole("button", { name: "上一期" }).click();
+  await expect(page.getByRole("region", { name: "支出分類" })).toContainText("這一年沒有支出");
+});

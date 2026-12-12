@@ -6,7 +6,7 @@
 const VERSION = "__BUILD_ID__";
 const SHELL_CACHE = `pfm-shell-${VERSION}`;
 const STATIC_CACHE = "pfm-static-v1"; // /_next/static 檔名含雜湊，可跨版本共用
-const APP_ROUTES = ["/", "/transactions", "/add", "/investments", "/investments/asset", "/more", "/more/accounts", "/more/cards", "/more/recurring", "/more/installments", "/more/categories", "/more/tags", "/more/settings", "/more/shortcuts", "/more/shortcuts/guide", "/more/data", "/more/data/import", "/more/account", "/more/account/password", "/more/sync", "/auth/callback", "/offline"];
+const APP_ROUTES = ["/", "/transactions", "/add", "/investments", "/investments/asset", "/analysis", "/more", "/more/accounts", "/more/cards", "/more/recurring", "/more/installments", "/more/categories", "/more/tags", "/more/settings", "/more/shortcuts", "/more/shortcuts/guide", "/more/data", "/more/data/import", "/more/account", "/more/account/password", "/more/sync", "/auth/callback", "/offline"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

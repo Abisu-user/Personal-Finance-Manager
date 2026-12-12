@@ -28,6 +28,10 @@ const GROUPS = [
     ],
   },
   {
+    title: "分析",
+    items: [{ href: "/analysis", label: "財務分析與報表" }],
+  },
+  {
     title: "系統設定",
     items: [
       { href: "/more/data", label: "備份與資料（匯入匯出）" },
@@ -37,9 +41,8 @@ const GROUPS = [
   },
 ];
 
-const UPCOMING = [
-  "財務分析與月度、年度報表（Phase 8 後半）",
-];
+/** 開發中的功能（目前沒有）；有新項目時列在這裡 */
+const UPCOMING: string[] = [];
 
 export default function MorePage() {
   const pending = usePendingSyncCount();
@@ -77,6 +80,7 @@ export default function MorePage() {
         </section>
       ))}
 
+      {UPCOMING.length > 0 && (
       <section className="mt-5">
         <h2 className="mb-2 px-1 text-sm font-semibold">開發中</h2>
         <ul className="space-y-1.5 rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
@@ -85,6 +89,7 @@ export default function MorePage() {
           ))}
         </ul>
       </section>
+      )}
       <p className="mt-6 text-center text-xs text-muted">Personal Finance Manager v0.1.0</p>
     </div>
   );

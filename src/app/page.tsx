@@ -55,7 +55,12 @@ export default function HomePage() {
       {/* 本月收支帳條 */}
       <section aria-label="本月收支" className="rounded-2xl bg-surface p-4">
         <div className="flex items-baseline justify-between">
-          <span className="text-sm text-muted">本月結餘</span>
+          <span className="text-sm text-muted">
+            本月結餘
+            <Link href="/analysis" className="ml-2 text-xs text-accent">
+              分析
+            </Link>
+          </span>
           {loading ? <Skeleton w="w-24" /> : <Money value={summary!.net} signed className="text-2xl font-semibold" />}
         </div>
         <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-surface-2" aria-hidden>

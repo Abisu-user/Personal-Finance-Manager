@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Copy, Pencil, Search, SlidersHorizontal, Tags, Trash2, TrendingUp, Undo2, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { useApp } from "@/components/providers/app-provider";
@@ -50,19 +50,53 @@ const SORTS: { key: SortKey; label: string }[] = [
 
 type Range = { mode: "month"; month: string } | { mode: "custom"; from: string; to: string };
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function rangeFromUrl(p: URLSearchParams): Range {
+  const from = p.get("from") ?? "";
+  const to = p.get("to") ?? "";
+  if (DATE_RE.test(from) && DATE_RE.test(to) && from <= to) {
+    const m = monthRange(from);
+    return m.from === from && m.to === to ? { mode: "month", month: from } : { mode: "custom", from, to };
+  }
+  return { mode: "month", month: monthRange(localDate()).from };
+}
+
+function criteriaFromUrl(p: URLSearchParams): TransactionCriteria {
+  const kind = p.get("kind");
+  return {
+    ...EMPTY_CRITERIA,
+    kind: kind === "income" || kind === "expense" || kind === "transfer" || kind === "investment" ? kind : "all",
+    accountIds: p.getAll("account"),
+    categoryIds: p.getAll("category"),
+    tagIds: p.getAll("tag"),
+  };
+}
+
 /** 一次渲染的列數；捲到底部再載入下一批，避免大量交易時一次產生上千個節點 */
 const PAGE = 100;
 
 export default function TransactionsPage() {
+  return (
+    <Suspense fallback={<div className="h-14" aria-busy="true" />}>
+      <TransactionsFromQuery />
+    </Suspense>
+  );
+}
+
+/** 網址參數改變時（例如從分析頁點選不同分類）重新套用篩選 */
+function TransactionsFromQuery() {
+  const q = useSearchParams();
+  return <TransactionsScreen key={q.toString()} params={q} />;
+}
+
+function TransactionsScreen({ params }: { params: URLSearchParams }) {
   const { db } = useApp();
   const router = useRouter();
   const toast = useToast();
-  const [range, setRange] = useState<Range>(() => ({ mode: "month", month: monthRange(localDate()).from }));
-  // 從其他頁面帶入帳戶篩選（例如信用卡頁的「消費紀錄」：/transactions?account=<id>）
-  const [criteria, setCriteria] = useState<TransactionCriteria>(() => {
-    const acc = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("account");
-    return acc ? { ...EMPTY_CRITERIA, accountIds: [acc] } : EMPTY_CRITERIA;
-  });
+  // 從其他頁面帶入篩選：/transactions?account=&category=&tag=&kind=&from=&to=
+  //（信用卡頁的「消費紀錄」、分析頁點選分類或日期）
+  const [range, setRange] = useState<Range>(() => rangeFromUrl(params));
+  const [criteria, setCriteria] = useState<TransactionCriteria>(() => criteriaFromUrl(params));
   const [sort, setSort] = useState<SortKey>("date_desc");
   const [filterOpen, setFilterOpen] = useState(false);
   const [detail, setDetail] = useState<Transaction | null>(null);
