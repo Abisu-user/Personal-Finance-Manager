@@ -234,7 +234,7 @@ export interface InvestmentAsset extends SyncableRecord {
   priceScale: number;
   quantityScale: number;
   isArchived: boolean;
-  /** 手動輸入的最新價格與日期（行情自動更新於 Phase 6 加入） */
+  /** 手動輸入的最新價格與日期（自動收盤價另存於本機 priceQuotes） */
   manualPrice: DecimalString | null;
   manualPriceDate: ISODate | null;
   /** 債券專用 */

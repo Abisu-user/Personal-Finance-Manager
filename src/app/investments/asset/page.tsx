@@ -17,6 +17,7 @@ import { deleteAsset, deleteTrade, setManualPrice, updateAsset } from "@/lib/db/
 import type { InvestmentTrade } from "@/lib/domain/types";
 import { buyTotal, incomeNet, sellProceeds, sortTrades } from "@/lib/finance/investments";
 import { holdingLabel } from "@/lib/finance/tw-fees";
+import { SOURCE_LABEL } from "@/lib/market/quotes";
 import { dec } from "@/lib/money/decimal";
 import { localDate } from "@/lib/utils/time";
 
@@ -193,7 +194,7 @@ function AssetDetail() {
             {price ? (
               <>
                 <span className="num font-medium">{price.price.toFixed()}</span>
-                <span className="ml-1 text-xs text-muted">{price.date}・手動</span>
+                <span className="ml-1 text-xs text-muted">{price.date}・{price.source === "manual" ? "手動" : (SOURCE_LABEL[price.source] ?? price.source)}</span>
               </>
             ) : (
               <span className="text-accent">輸入價格</span>
@@ -373,7 +374,7 @@ function PriceForm({ current, onSave, onClose }: { current: string; onSave: (v: 
           <input type="date" value={d} onChange={(e) => setD(e.target.value)} className={fieldClass} aria-label="價格日期" />
         </Labeled>
       </div>
-      <p className="text-xs text-muted">用來計算市值與未實現損益。自動抓取行情會在 Phase 6 加入。</p>
+      <p className="text-xs text-muted">收盤價每天收盤後會自動更新。這裡可以手動輸入（例如盤中價格），日期較新的價格優先使用。</p>
       {error && <p className="text-sm text-danger">{error}</p>}
       <button
         onClick={async () => {

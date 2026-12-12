@@ -201,7 +201,7 @@ export interface PortfolioSummary {
   unpriced: InvestmentAsset[];
 }
 
-/** 投資組合總覽（同一幣別；跨幣別換算於 Phase 6 加入） */
+/** 投資組合總覽（同一幣別；外幣換算尚未開放） */
 export function summarizePortfolio(
   assets: InvestmentAsset[],
   trades: InvestmentTrade[],

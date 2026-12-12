@@ -5,6 +5,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
+import { PortfolioTrend, QuoteStatusBar } from "@/components/charts/trends";
 import { AssetSheet } from "@/components/investments/asset-sheet";
 import { formatPct } from "@/components/investments/format";
 import { Money } from "@/components/ui/money";
@@ -18,6 +19,11 @@ export default function InvestmentsPage() {
 
   const held = (p?.positions ?? []).filter((x) => x.error || (x.holding && x.holding.quantity.gt(0)));
   const closed = (p?.positions ?? []).filter((x) => !x.error && x.holding && x.holding.quantity.isZero());
+  // 持股中最新的價格日期（顯示「收盤價・日期」）
+  const latest = held.reduce<{ date: string; source: string } | null>(
+    (m, x) => (x.price && (!m || x.price.date > m.date) ? { date: x.price.date, source: x.price.source } : m),
+    null,
+  );
 
   return (
     <div>
@@ -58,11 +64,14 @@ export default function InvestmentsPage() {
           </dl>
           {p.unpriced.length > 0 && (
             <p className="mt-3 text-xs text-muted">
-              {p.unpriced.map((a) => a.symbol).join("、")} 尚無價格，暫以成本計入市值。點進去可輸入最新價格（自動行情於 Phase 6 加入）。
+              {p.unpriced.map((a) => a.symbol).join("、")} 尚無價格，暫以成本計入市值。可按「更新價格」，或點進去手動輸入。
             </p>
           )}
         </section>
       )}
+
+      {held.length > 0 && <QuoteStatusBar latest={latest} />}
+      <PortfolioTrend />
 
       <h2 className="mt-5 mb-2 px-1 text-sm font-semibold">持股</h2>
       {p && held.length === 0 && (

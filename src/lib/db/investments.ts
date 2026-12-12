@@ -29,6 +29,8 @@ export interface AssetInput {
   assetClass: "stock" | "etf";
   symbol: string;
   name: string;
+  /** 上市 TWSE／上櫃 TPEx（代號查詢得知；空白表示未知） */
+  exchange?: string;
 }
 
 function normalizeSymbol(s: string) {
@@ -47,7 +49,7 @@ export async function createAsset(db: FinanceDB, input: AssetInput): Promise<Inv
     symbol,
     name,
     market: "TW",
-    exchange: "",
+    exchange: input.exchange ?? "",
     currency: "TWD",
     priceScale: 2,
     quantityScale: 0,
@@ -67,7 +69,7 @@ export async function createAsset(db: FinanceDB, input: AssetInput): Promise<Inv
 export async function updateAsset(
   db: FinanceDB,
   id: string,
-  patch: Partial<Pick<InvestmentAsset, "name" | "symbol" | "assetClass" | "isArchived" | "manualPrice" | "manualPriceDate">>,
+  patch: Partial<Pick<InvestmentAsset, "name" | "symbol" | "assetClass" | "exchange" | "isArchived" | "manualPrice" | "manualPriceDate">>,
 ) {
   await db.transaction("rw", db.investmentAssets, db.syncQueue, async () => {
     const cur = await db.investmentAssets.get(id);
@@ -203,7 +205,7 @@ async function cashFlow(
   if (t.type !== "buy" && t.type !== "sell" && t.type !== "dividend") return null;
   const acc = await db.accounts.get(t.cashAccountId);
   if (!acc || acc.deletedAt) throw new Error("找不到付款／入帳帳戶");
-  if (acc.currency !== asset.currency) throw new Error("帳戶幣別與股票幣別不同（跨幣別於 Phase 6 加入）");
+  if (acc.currency !== asset.currency) throw new Error("帳戶幣別與股票幣別不同（外幣功能尚未開放）");
   const title = `${TRADE_LABEL[t.type]} ${asset.symbol} ${asset.name}`;
   if (t.type === "buy")
     return { kind: "investment_buy", title, entries: buildInvestmentCashEntries({ accountId: acc.id, amount: toStr(buyTotal(t)), currency: acc.currency, direction: "out" }) };

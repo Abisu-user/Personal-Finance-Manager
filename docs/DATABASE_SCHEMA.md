@@ -56,11 +56,11 @@ Migration 003（`20261212100000_revoke_trigger_function_execute`）：收回 `ha
 | transactions | id | kind, occurredDate, occurredAt, updatedAt, deletedAt, *tagIds, &externalId, investmentTradeId, createdAt | 交易（entries 內嵌） |
 | investmentAssets | id | symbol, assetClass, updatedAt | 投資資產 |
 | investmentTrades | id | assetId, tradeDate, [assetId+tradeDate], updatedAt | 投資交易 |
-| priceQuotes | id | assetId, date, [assetId+date] | 歷史行情（快取，可重建） |
+| priceQuotes | id | assetId, date, [assetId+date] | 歷史行情（快取，可重建；Phase 6 存證交所／櫃買中心收盤價，id＝`<assetId>:<日期>`，不同步） |
 | fxRates | id | date, [base+quote+date] | 歷史匯率（快取，可重建） |
 | settings | id | — | 使用者設定（單列） |
 | syncQueue | ++seq | &opId, entity, recordId, status | 待同步佇列（outbox） |
-| meta | key | — | 系統旗標（seed 狀態、同步游標） |
+| meta | key | — | 系統旗標（seed 狀態、同步游標；Phase 6 行情下載紀錄 `quotes:month:<assetId>:<月>`、`quotes:checked:<assetId>`） |
 
 所有可同步資料共用欄位：`id (UUID)`、`createdAt`、`updatedAt`、`revision`、`syncedRevision`、`deletedAt`。
 

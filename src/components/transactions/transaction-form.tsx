@@ -191,7 +191,7 @@ export function TransactionForm({
         const acc = accounts.find((a) => a.id === v.accountId);
         if (!acc) throw new Error("請選擇帳戶");
         if (acc.currency !== baseCurrency)
-          throw new Error("外幣帳戶收支需要匯率，將於 Phase 6 開放；目前請使用主要貨幣帳戶");
+          throw new Error("外幣帳戶收支需要匯率，外幣功能尚未開放；目前請使用主要貨幣帳戶");
         const build = v.kind === "expense" ? buildExpenseEntries : buildIncomeEntries;
         payload = {
           kind: v.kind,

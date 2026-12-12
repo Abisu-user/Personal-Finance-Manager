@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { useQuoteAutoRefresh } from "@/hooks/use-quotes";
 import { getDB, requestPersistentStorage, type FinanceDB } from "@/lib/db/local-db";
 import { ensureSeeded } from "@/lib/db/repository";
 import { generateDueTransactions } from "@/lib/db/scheduled";
@@ -105,6 +106,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const ready = Boolean(db && seeded === db);
   const sync = useSyncController(ready ? db : null, cloud, userId, settings?.cloudSyncEnabled ?? false);
   useScheduledGeneration(ready ? db : null);
+  useQuoteAutoRefresh(ready ? db : null);
 
   // 尚未知道登入狀態前先用訪客資料庫物件佔位（ready = false，頁面不會渲染）
   const value: AppState = {

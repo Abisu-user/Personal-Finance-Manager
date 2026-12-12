@@ -112,3 +112,18 @@ export function usePortfolio() {
     return summarizePortfolio(assets, trades, quotes);
   }, [db]);
 }
+
+/** 走勢圖需要的全部資料（本機） */
+export function useHistoryInputs() {
+  const { db } = useApp();
+  return useLiveQuery(async () => {
+    const [accounts, txs, assets, trades, quotes] = await Promise.all([
+      db.accounts.toArray(),
+      db.transactions.toArray(),
+      db.investmentAssets.toArray(),
+      db.investmentTrades.toArray(),
+      db.priceQuotes.toArray(),
+    ]);
+    return { accounts, txs, assets, trades, quotes };
+  }, [db]);
+}

@@ -1,9 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockMarket } from "./market-mock";
 
 /** Phase 5 投資管理：台股／ETF 買賣、股息、手動價格、定期定額、支出轉買入。只用本機測試資料。 */
 test.beforeEach(async ({ page }) => {
   test.skip(test.info().project.name !== "w390", "只在 w390 執行");
   await page.addInitScript(() => localStorage.setItem("pfm-guest-mode", "1"));
+  // 不連外部行情：查無價格（以手動價格為準）
+  await mockMarket(page);
 });
 
 const rowButton = (page: Page, name: string) => page.getByRole("button", { name: new RegExp(`^${name}(?! [上下]移)`) });
