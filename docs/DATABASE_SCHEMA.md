@@ -114,7 +114,7 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 `sync_push(ops jsonb)`：在單一交易中依 `revision` 比對（若雲端 revision ≠ 本機 base revision 則寫入 `sync_conflicts` 而不覆蓋），以 `opId` 做 idempotency。詳見 `SYNC_ARCHITECTURE.md`。
 
 
-## Migration 004：重複交易與分期（Phase 4，**尚未套用到遠端**）
+## Migration 004：重複交易與分期（Phase 4，2026-12-12 已套用為 `recurring_installments`）
 
 檔案：`supabase/migrations/20261213090000_recurring_installments.sql`。只新增，不修改、不刪除既有資料。
 
@@ -125,5 +125,9 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 - 附件（照片）只存在裝置，不建雲端資料表、不用 Storage。
 
 本機 Dexie `version(3)`：新增 `recurringRules`、`installmentPlans`、`attachments`；`transactions` 加上 `recurringRuleId`、`installmentPlanId`、`refundOfId` 索引。既有資料不變。
+
+套用前以交易回滾方式試跑：上傳寫入、過期版本衝突、錯誤回報、拉取數值以字串回傳皆正常。套用後檢查：兩表 RLS 開啟、各 3 條政策、2 個觸發器、anon 無讀取權限；既有資料不變（3 帳戶／19 分類／1 交易）。
+
+**已知（既有問題，待處理）**：Supabase 預設權限讓 `authenticated` 對 public 所有資料表都有 DELETE 與 TRUNCATE 權限（RLS 未設 DELETE 政策時 DELETE 實際刪不到資料；TRUNCATE 不經過 RLS，但 REST API 不提供 TRUNCATE）。另外舊表 accounts、categories、transactions 有 2026-11-04 建立的 DELETE 政策。建議另開 Migration 收回。
 
 **部署順序**：必須先套用 Migration 004，再部署 Phase 4 程式；否則已開同步的裝置上傳重複交易／分期時會被伺服器拒絕（顯示在同步中心的失敗項目，資料仍在本機，不會遺失）。
