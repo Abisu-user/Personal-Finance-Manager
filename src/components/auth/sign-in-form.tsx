@@ -44,6 +44,10 @@ export function SignInForm({ onSignedIn }: { onSignedIn?: () => void }) {
         if (data.session) {
           setGuestMode(false);
           onSignedIn?.();
+        } else if (data.user && data.user.identities?.length === 0) {
+          // 信箱已註冊：Supabase 不會寄信，也不會回報錯誤（避免洩漏帳號是否存在），identities 為空
+          setMessage("此電子郵件已經註冊過，請直接登入；忘記密碼可按「忘記密碼？」重設。");
+          setMode("signin");
         } else {
           setMessage("已寄出確認信，請到信箱點擊連結完成註冊，之後即可登入。");
           setMode("signin");

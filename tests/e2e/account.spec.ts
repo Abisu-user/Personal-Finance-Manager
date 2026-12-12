@@ -65,3 +65,20 @@ test("登入畫面在 320px 沒有水平溢出", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBe(0);
 });
+
+test("用已註冊的信箱註冊 → 提示直接登入，不會誤稱已寄信", async ({ page }) => {
+  await page.route("**/auth/v1/signup**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "00000000-0000-0000-0000-000000000001", aud: "authenticated", role: "", email: "used@example.com", identities: [], user_metadata: {}, app_metadata: {}, created_at: "2026-12-12T00:00:00Z" }),
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "還沒有帳號？建立新帳號" }).click();
+  await page.getByLabel("電子郵件").fill("used@example.com");
+  await page.getByLabel("密碼").fill("long-enough-pw");
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("此電子郵件已經註冊過，請直接登入")).toBeVisible();
+  await expect(page.getByText("已寄出確認信")).toHaveCount(0);
+});
