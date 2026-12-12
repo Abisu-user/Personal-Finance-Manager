@@ -7,7 +7,8 @@ import { PageHeader } from "@/components/layout/app-shell";
 import { useApp } from "@/components/providers/app-provider";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { useToast } from "@/components/ui/toast";
-import { useAccounts, useInvestmentAssets } from "@/hooks/use-finance-data";
+import { useAccounts, useCategories, useInvestmentAssets } from "@/hooks/use-finance-data";
+import type { Category } from "@/lib/domain/types";
 import { TradeSheet } from "@/components/investments/trade-sheet";
 import { saveTrade } from "@/lib/db/investments";
 import { transactionToForm, type TransactionFormValues } from "@/lib/finance/form";
@@ -23,6 +24,7 @@ type Loaded =
  * 新增記帳。也處理：
  *   /add?edit=<id>  編輯既有交易
  *   /add?copy=<id>  以既有交易為範本新增（日期時間改為現在）
+ *   /add?quick=1&amount=&category=&title=  iPhone 離線捷徑預先填好（使用者確認後儲存）
  */
 export default function AddPage() {
   return (
@@ -38,8 +40,21 @@ function AddFromQuery() {
   const copyId = q.get("copy");
   const payCard = q.get("pay");
   const payAmount = q.get("amount");
+  // iPhone 離線捷徑：/add?quick=1&amount=120&category=午餐&title=便當（分類可為名稱、「父／子」、「收入：名稱」或 id）
+  const quick = q.get("quick")
+    ? { amount: q.get("amount") ?? "", category: q.get("category") ?? "", title: q.get("title") ?? "", type: q.get("type") ?? "" }
+    : null;
   // 查詢字串改變（例如從編輯頁按底部「新增」）時重新掛載，表單回到初始狀態
-  return <AddScreen key={`${editId}|${copyId}|${payCard}`} editId={editId} copyId={copyId} payCard={payCard} payAmount={payAmount} />;
+  return (
+    <AddScreen
+      key={`${editId}|${copyId}|${payCard}|${q.toString()}`}
+      editId={editId}
+      copyId={copyId}
+      payCard={payCard}
+      payAmount={payAmount}
+      quick={quick}
+    />
+  );
 }
 
 function AddScreen({
@@ -47,16 +62,19 @@ function AddScreen({
   copyId,
   payCard,
   payAmount,
+  quick,
 }: {
   editId: string | null;
   copyId: string | null;
   payCard: string | null;
   payAmount: string | null;
+  quick: QuickParams | null;
 }) {
   const { db } = useApp();
   const router = useRouter();
   const toast = useToast();
   const accounts = useAccounts();
+  const categories = useCategories();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
 
   useEffect(() => {
@@ -81,7 +99,7 @@ function AddScreen({
     };
   }, [db, editId, copyId]);
 
-  if (!accounts || loaded.state === "loading") return <div className="h-14" aria-busy="true" />;
+  if (!accounts || !categories || loaded.state === "loading") return <div className="h-14" aria-busy="true" />;
 
   if (loaded.state === "error") {
     return (
@@ -113,7 +131,15 @@ function AddScreen({
       <TransactionForm
         key={loaded.state === "new" ? "new" : `${loaded.state}-${loaded.id}`}
         editId={isEdit ? loaded.id : undefined}
-        initial={loaded.state === "new" ? (payCard ? cardPaymentDefaults(payCard, payAmount) : undefined) : loaded.values}
+        initial={
+          loaded.state === "new"
+            ? payCard
+              ? cardPaymentDefaults(payCard, payAmount)
+              : quick
+                ? quickDefaults(quick, categories)
+                : undefined
+            : loaded.values
+        }
         onSaved={(addAnother) => {
           toast({ message: isEdit ? "已儲存修改" : "已記帳" });
           if (addAnother) return;
@@ -137,6 +163,45 @@ function AddScreen({
 }
 
 /** 從信用卡頁按「繳卡費」：轉帳模式，轉入帳戶＝信用卡，金額＝本期未繳 */
+interface QuickParams {
+  amount: string;
+  category: string;
+  title: string;
+  type: string;
+}
+
+/** 捷徑帶入的值：找不到的分類留空（表單會用平常的預設分類，使用者可再改） */
+function quickDefaults(p: QuickParams, categories: Category[]): TransactionFormValues {
+  let name = p.category.trim();
+  let kind: "income" | "expense" | null = p.type === "income" ? "income" : p.type === "expense" ? "expense" : null;
+  if (/^收入[：:]/.test(name)) {
+    kind = "income";
+    name = name.slice(3);
+  }
+  const label = (c: Category) => {
+    const parent = c.parentId ? categories.find((x) => x.id === c.parentId) : null;
+    return parent ? `${parent.name}／${c.name}` : c.name;
+  };
+  const usable = categories.filter((c) => (c.kind === "income" || c.kind === "expense") && !c.isArchived && (!kind || c.kind === kind));
+  const matches = name ? usable.filter((c) => c.id === name || c.name === name || label(c) === name) : [];
+  const cat = matches.length === 1 ? matches[0] : null;
+  const amount = p.amount.replace(/[,\s$＄]/g, "");
+  return {
+    mode: cat ? (cat.kind as "income" | "expense") : (kind ?? "expense"),
+    amount: /^\d+(\.\d{1,2})?$/.test(amount) ? amount : "",
+    accountId: "",
+    toAccountId: "",
+    amountIn: "",
+    fee: "",
+    categoryId: cat?.id ?? "",
+    title: p.title.slice(0, 100),
+    note: "",
+    tagIds: [],
+    date: localDate(),
+    time: localTime(),
+  };
+}
+
 function cardPaymentDefaults(cardId: string, amount: string | null): TransactionFormValues {
   return {
     mode: "transfer",

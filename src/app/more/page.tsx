@@ -29,12 +29,14 @@ const GROUPS = [
   },
   {
     title: "系統設定",
-    items: [{ href: "/more/settings", label: "外觀與記帳設定" }],
+    items: [
+      { href: "/more/shortcuts", label: "iPhone 捷徑" },
+      { href: "/more/settings", label: "外觀與記帳設定" },
+    ],
   },
 ];
 
 const UPCOMING = [
-  "iPhone 捷徑與 API Token（Phase 7）",
   "財務分析、匯入匯出、備份還原（Phase 8）",
 ];
 

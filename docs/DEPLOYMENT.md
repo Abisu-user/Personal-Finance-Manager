@@ -8,8 +8,8 @@
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | 前端＋伺服器 | Supabase 專案 URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 前端＋伺服器 | anon／publishable key，受 RLS 保護 |
-| `SUPABASE_SERVICE_ROLE_KEY` | **僅伺服器** | 捷徑 API、刪除帳號用。不可加 `NEXT_PUBLIC_`，不可提交 Git |
-| `API_TOKEN_PEPPER` | **僅伺服器** | Token 雜湊用隨機字串 |
+| `SUPABASE_SERVICE_ROLE_KEY` | **僅伺服器** | 目前沒有使用（捷徑 API 與刪除帳號都改用資料庫函式）。不可加 `NEXT_PUBLIC_`，不可提交 Git |
+| `API_TOKEN_PEPPER` | — | 目前沒有使用（Token 為 256 位元隨機值，只存 SHA-256 雜湊，見 `SHORTCUTS.md`） |
 
 本機：複製 `.env.example` 為 `.env.local`。Vercel：Project Settings → Environment Variables，Production 與 Preview 分開設定。已存在的值不得覆蓋。
 

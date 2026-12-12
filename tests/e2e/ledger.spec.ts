@@ -163,7 +163,7 @@ test.describe("一般記帳", () => {
 test("各頁面沒有水平溢出", async ({ page }) => {
   await page.goto("/more/accounts");
   await createAccount(page, { name: "錢包", opening: "1000" });
-  for (const path of ["/", "/transactions", "/add", "/investments", "/investments/asset", "/more", "/more/accounts", "/more/cards", "/more/recurring", "/more/installments", "/more/categories", "/more/tags", "/more/settings", "/more/account", "/more/sync"]) {
+  for (const path of ["/", "/transactions", "/add", "/investments", "/investments/asset", "/more/shortcuts", "/more/shortcuts/guide", "/more", "/more/accounts", "/more/cards", "/more/recurring", "/more/installments", "/more/categories", "/more/tags", "/more/settings", "/more/account", "/more/sync"]) {
     await page.goto(path);
     await page.locator("main h1, main [role=tablist]").first().waitFor();
     const overflow = await page.evaluate(() => {

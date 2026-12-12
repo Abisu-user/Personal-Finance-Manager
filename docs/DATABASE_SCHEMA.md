@@ -175,3 +175,20 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 三個檢查（kind、定期定額需股票、價格 > 0）存在；`validate_ledger_entries` 已含投資規則，觸發器 1 個；
 資料不變（帳戶 4、交易 4、重複交易 1、投資資產 0）；仍無任何資料表有 DELETE 權限。
 安全建議只剩已知兩項（`delete_my_account`、外洩密碼檢查）。
+
+## Migration 007：iPhone 捷徑 API Token（Phase 7，待套用）
+
+檔案：`supabase/migrations/20261215090000_api_tokens.sql`。只新增資料表與函式，不修改、不刪除既有資料。
+
+| 項目 | 內容 |
+|---|---|
+| `api_tokens` | id、user_id、name、token_prefix（前 12 字，顯示用）、token_hash（SHA-256，唯一）、scopes、default_account_id、created_at、regenerated_at、last_used_at、revoked_at、速率限制欄位 |
+| 權限 | RLS：只能讀自己的；authenticated 只能讀公開欄位（**讀不到 token_hash**）；不能直接新增／修改／刪除 |
+| `api_token_create／update／regenerate／revoke` | SECURITY DEFINER，限 authenticated，以 `auth.uid()` 限定本人；最多 10 個有效 Token；預設帳戶必須是自己的 |
+| `shortcut_context(token)` | anon 可呼叫：驗證 Token、計入速率限制（每分鐘 30 次）、更新最後使用時間，回傳帳戶與分類 |
+| `shortcut_insert(token, tx)` | anon 可呼叫：需「新增記帳」權限；只允許 income／expense／transfer／card_payment；分錄的帳戶、分類必須屬於該使用者；external_id 必填、重送回傳原交易 |
+
+**試跑（2026-12-13，交易內執行後強制回滾）**：Token 格式正確；使用者看得到 1 個 Token、讀不到雜湊、不能直接新增；
+context 回傳 4 個帳戶、19 個分類與預設帳戶；錯誤 Token、亂碼皆為 invalid_token；支出新增成功、同 externalId 重送為重複且只有 1 筆；
+缺 externalId、投資類型、別人的帳戶、不平衡分錄皆被拒絕；重新產生後舊 Token 失效、新 Token 可用；超過每分鐘 30 次被限制；撤銷後失效。
+回滾後確認：資料表與函式皆不存在、捷徑交易 0 筆。
