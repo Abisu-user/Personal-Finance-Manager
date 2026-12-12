@@ -4,7 +4,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { computeAccountBalances } from "@/lib/finance/ledger";
-import type { Account, Category, InstallmentPlan, RecurringRule, Tag } from "@/lib/domain/types";
+import { summarizePortfolio } from "@/lib/finance/investments";
+import type { Account, Category, InstallmentPlan, InvestmentAsset, InvestmentTrade, RecurringRule, Tag } from "@/lib/domain/types";
 
 export function useAccounts(): Account[] | undefined {
   const { db } = useApp();
@@ -88,4 +89,26 @@ export function useInstallmentPlans(): InstallmentPlan[] | undefined {
     async () => (await db.installmentPlans.toArray()).filter((p) => !p.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [db],
   );
+}
+
+export function useInvestmentAssets(): InvestmentAsset[] | undefined {
+  const { db } = useApp();
+  return useLiveQuery(
+    async () => (await db.investmentAssets.toArray()).filter((a) => !a.deletedAt).sort((a, b) => a.symbol.localeCompare(b.symbol)),
+    [db],
+  );
+}
+
+export function useInvestmentTrades(): InvestmentTrade[] | undefined {
+  const { db } = useApp();
+  return useLiveQuery(async () => (await db.investmentTrades.toArray()).filter((t) => !t.deletedAt), [db]);
+}
+
+/** 投資組合總覽（持股、市值、損益）；本機重算，不呼叫外部服務 */
+export function usePortfolio() {
+  const { db } = useApp();
+  return useLiveQuery(async () => {
+    const [assets, trades, quotes] = await Promise.all([db.investmentAssets.toArray(), db.investmentTrades.toArray(), db.priceQuotes.toArray()]);
+    return summarizePortfolio(assets, trades, quotes);
+  }, [db]);
 }

@@ -3,18 +3,20 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Copy, Pencil, Search, SlidersHorizontal, Tags, Trash2, Undo2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Pencil, Search, SlidersHorizontal, Tags, Trash2, TrendingUp, Undo2, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { useApp } from "@/components/providers/app-provider";
 import { CategoryPicker } from "@/components/categories/category-picker";
 import { KIND_LABEL, TransactionRow, txAccountNames, txCategory } from "@/components/transactions/transaction-row";
 import { AttachmentStrip } from "@/components/transactions/attachments";
 import { RefundSheet } from "@/components/transactions/refund-sheet";
+import { TradeSheet } from "@/components/investments/trade-sheet";
+import { convertExpenseToBuy } from "@/lib/db/investments";
 import { TagChips } from "@/components/transactions/tag-picker";
 import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
 import { Money } from "@/components/ui/money";
 import { useToast } from "@/components/ui/toast";
-import { useAccounts, useCategories, useCategoryMap, useTagMap, useTransactionsInRange } from "@/hooks/use-finance-data";
+import { useAccounts, useCategories, useCategoryMap, useInvestmentTrades, useTagMap, useTransactionsInRange } from "@/hooks/use-finance-data";
 import { batchSetCategory, deleteTransactions, duplicateTransaction, restoreTransactions } from "@/lib/db/repository";
 import type { Category, CategoryKind, Transaction } from "@/lib/domain/types";
 import { editableMode } from "@/lib/finance/form";
@@ -65,6 +67,8 @@ export default function TransactionsPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [detail, setDetail] = useState<Transaction | null>(null);
   const [refundOf, setRefundOf] = useState<Transaction | null>(null);
+  const [convertOf, setConvertOf] = useState<Transaction | null>(null);
+  const investTrades = useInvestmentTrades();
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -382,6 +386,14 @@ export default function TransactionsPage() {
                   複製並修改內容
                 </Link>
               </div>
+            ) : detail.investmentTradeId ? (
+              <Link
+                href={`/investments/asset?id=${investTrades?.find((t) => t.id === detail.investmentTradeId)?.assetId ?? ""}`}
+                className="mt-4 flex h-11 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-semibold text-white"
+              >
+                <TrendingUp size={16} />
+                到投資頁修改或刪除
+              </Link>
             ) : (
               <p className="mt-4 text-center text-xs text-muted">這類交易請從對應的功能頁面修改。</p>
             )}
@@ -397,18 +409,53 @@ export default function TransactionsPage() {
                 退款
               </button>
             )}
-            <button
-              onClick={() => setConfirmDelete([detail.id])}
-              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-danger/10 text-sm font-semibold text-danger"
-            >
-              <Trash2 size={16} />
-              刪除交易
-            </button>
+            {detail.kind === "expense" && !detail.investmentTradeId && (
+              <button
+                onClick={() => {
+                  setConvertOf(detail);
+                  setDetail(null);
+                }}
+                className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-surface-2 text-sm font-medium"
+              >
+                <TrendingUp size={16} />
+                其實是買股票：轉成投資買入
+              </button>
+            )}
+            {!detail.investmentTradeId && (
+              <button
+                onClick={() => setConfirmDelete([detail.id])}
+                className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-danger/10 text-sm font-semibold text-danger"
+              >
+                <Trash2 size={16} />
+                刪除交易
+              </button>
+            )}
           </div>
         )}
       </Sheet>
 
       <RefundSheet original={refundOf} onClose={() => setRefundOf(null)} />
+      <TradeSheet
+        open={!!convertOf}
+        onClose={() => setConvertOf(null)}
+        title="轉成投資買入"
+        mode="buy"
+        lockMode
+        prefill={
+          convertOf
+            ? {
+                amount: displayAmount(convertOf).amount.toFixed(),
+                date: convertOf.occurredDate,
+                cashAccountId: convertOf.entries.find((e) => e.role === "account")?.accountId ?? null,
+                note: convertOf.note,
+              }
+            : undefined
+        }
+        submitLabel="轉成買入"
+        onSubmit={async (input) => {
+          if (convertOf) await convertExpenseToBuy(db, convertOf.id, input);
+        }}
+      />
 
       <ConfirmSheet
         open={!!confirmDelete}

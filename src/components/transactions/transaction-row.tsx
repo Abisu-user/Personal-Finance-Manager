@@ -50,6 +50,7 @@ export function TransactionRow({
   const { amount, direction } = displayAmount(tx);
   const names = txAccountNames(tx, accounts);
   const isTransfer = tx.kind === "transfer" || tx.kind === "card_payment";
+  const isTrade = tx.kind === "investment_buy" || tx.kind === "investment_sell";
   const currency = tx.entries.find((e) => e.role === "account")?.currency ?? "TWD";
   const title = tx.title || cat?.name || KIND_LABEL[tx.kind];
 
@@ -65,7 +66,10 @@ export function TransactionRow({
           {selected && <Check size={13} strokeWidth={3} />}
         </span>
       )}
-      <CategoryIcon name={isTransfer ? "transfer" : (cat?.icon ?? "")} color={isTransfer ? undefined : cat?.color} />
+      <CategoryIcon
+        name={isTransfer ? "transfer" : isTrade ? "trending-up" : (cat?.icon ?? "")}
+        color={isTransfer ? undefined : isTrade ? "#2563eb" : cat?.color}
+      />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{title}</div>
         <div className="truncate text-xs text-muted">

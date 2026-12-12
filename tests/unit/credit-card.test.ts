@@ -113,7 +113,7 @@ describe("首頁提醒", () => {
   const rule = {
     ...base, id: "r", title: "房租", kind: "expense", amount: "12000", accountId: "card", toAccountId: null, categoryId: "c",
     startDate: "2026-01-15", endDate: null, frequency: "monthly", interval: 1, autoCreate: true, isPaused: false,
-    lastHandledDate: "2026-11-15", note: "", tagIds: [],
+    lastHandledDate: "2026-11-15", note: "", tagIds: [], assetId: null,
   } satisfies RecurringRule;
   const plan = {
     ...base, id: "p", title: "手機", totalAmount: "3000", periods: 3, fee: "0", firstDate: "2026-11-18", accountId: "card",

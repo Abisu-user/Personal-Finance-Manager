@@ -138,6 +138,8 @@ export function toRow(entity: SyncEntity, record: SyncableRecord): Row {
         quantity_scale: a.quantityScale,
         is_archived: a.isArchived,
         bond: a.bond ?? null,
+        manual_price: a.manualPrice,
+        manual_price_date: a.manualPriceDate,
       };
     }
     case "investmentTrades": {
@@ -178,6 +180,7 @@ export function toRow(entity: SyncEntity, record: SyncableRecord): Row {
         last_handled_date: r.lastHandledDate,
         note: r.note,
         tag_ids: r.tagIds,
+        asset_id: r.assetId,
       };
     }
     case "installmentPlans": {
@@ -269,6 +272,8 @@ export function fromRow(entity: SyncEntity, row: Row): AnyRecord {
         priceScale: num(row.price_scale, 2),
         quantityScale: num(row.quantity_scale, 0),
         isArchived: bool(row.is_archived),
+        manualPrice: decOrNull(row.manual_price),
+        manualPriceDate: row.manual_price_date ? str(row.manual_price_date).slice(0, 10) : null,
       };
       if (row.bond) a.bond = row.bond as InvestmentAsset["bond"];
       return a;
@@ -308,6 +313,7 @@ export function fromRow(entity: SyncEntity, row: Row): AnyRecord {
         lastHandledDate: row.last_handled_date ? str(row.last_handled_date).slice(0, 10) : null,
         note: str(row.note),
         tagIds: Array.isArray(row.tag_ids) ? row.tag_ids.map(String) : [],
+        assetId: row.asset_id ? str(row.asset_id) : null,
       } satisfies RecurringRule;
     case "installmentPlans":
       return {

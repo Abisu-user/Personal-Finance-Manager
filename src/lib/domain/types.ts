@@ -162,7 +162,9 @@ export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
  */
 export interface RecurringRule extends SyncableRecord {
   title: string;
-  kind: "income" | "expense" | "transfer";
+  /** investment_buy：定期定額買入（每次需確認實際成交股數與價格） */
+  kind: "income" | "expense" | "transfer" | "investment_buy";
+  /** 每次金額；定期定額為每期投入金額（含手續費） */
   amount: DecimalString;
   accountId: string;
   /** 轉帳的轉入帳戶 */
@@ -180,6 +182,8 @@ export interface RecurringRule extends SyncableRecord {
   lastHandledDate: ISODate | null;
   note: string;
   tagIds: string[];
+  /** 定期定額買入的投資資產 */
+  assetId: string | null;
 }
 
 /**
@@ -230,6 +234,9 @@ export interface InvestmentAsset extends SyncableRecord {
   priceScale: number;
   quantityScale: number;
   isArchived: boolean;
+  /** 手動輸入的最新價格與日期（行情自動更新於 Phase 6 加入） */
+  manualPrice: DecimalString | null;
+  manualPriceDate: ISODate | null;
   /** 債券專用 */
   bond?: {
     issuer: string;
@@ -309,7 +316,18 @@ export interface UserSettings {
   weekStartsOn: 0 | 1;
   monthStartDay: number;
   cloudSyncEnabled: boolean;
+  /** 台股券商手續費設定（只存在這台裝置） */
+  broker?: BrokerFeeSettings;
   updatedAt: ISODateTime;
+}
+
+export interface BrokerFeeSettings {
+  /** 手續費折扣，例如 2.8 折 = "0.28"；無折扣 = "1" */
+  discount: DecimalString;
+  /** 整股最低手續費（元） */
+  minFee: DecimalString;
+  /** 零股最低手續費（元） */
+  oddLotMinFee: DecimalString;
 }
 
 export type SyncEntity =

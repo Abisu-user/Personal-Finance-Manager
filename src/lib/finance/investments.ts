@@ -10,7 +10,7 @@
  * - 股息／利息另計，不影響持有成本
  * 所有金額皆為資產本身的幣別；匯率影響另行計算。
  */
-import type { InvestmentTrade } from "@/lib/domain/types";
+import type { InvestmentAsset, InvestmentTrade, PriceQuote } from "@/lib/domain/types";
 import { Dec, ZERO, dec } from "@/lib/money/decimal";
 
 export class HoldingError extends Error {
@@ -144,4 +144,125 @@ export function quantityFromAmount(amount: Dec, price: Dec, lotSize: Dec, fracti
   const raw = amount.div(price);
   if (fractional) return raw.toDecimalPlaces(6, 1 /* ROUND_DOWN */);
   return raw.div(lotSize).floor().times(lotSize);
+}
+
+/** 依日期取得某時點的持有數量（股息試算用）：只計入該日（含）以前的交易 */
+export function quantityOn(trades: InvestmentTrade[], date: string): Dec {
+  try {
+    return computeHolding(trades.filter((t) => t.tradeDate <= date)).quantity;
+  } catch {
+    return ZERO;
+  }
+}
+
+export interface LatestPrice {
+  price: Dec;
+  date: string;
+  source: "manual" | string;
+}
+
+/** 最新價格：手動價格與行情快取取日期較新者；都沒有回傳 null（不得以 0 代替） */
+export function latestPrice(asset: InvestmentAsset, quotes: PriceQuote[] = []): LatestPrice | null {
+  let best: LatestPrice | null = null;
+  if (asset.manualPrice && asset.manualPriceDate && dec(asset.manualPrice).gt(0))
+    best = { price: dec(asset.manualPrice), date: asset.manualPriceDate, source: "manual" };
+  for (const q of quotes) {
+    if (q.assetId !== asset.id || !dec(q.price).gt(0)) continue;
+    if (!best || q.date > best.date) best = { price: dec(q.price), date: q.date, source: q.source };
+  }
+  return best;
+}
+
+export interface PositionSummary {
+  asset: InvestmentAsset;
+  holding: Holding | null;
+  /** 交易資料有誤（例如同步後出現賣超）時的錯誤訊息 */
+  error: string | null;
+  price: LatestPrice | null;
+  marketValue: Dec | null;
+  unrealizedPnl: Dec | null;
+  returnRate: Dec | null;
+}
+
+export interface PortfolioSummary {
+  positions: PositionSummary[];
+  /** 有價格的市值＋無價格者以成本計 */
+  marketValue: Dec;
+  costBasis: Dec;
+  totalInvested: Dec;
+  unrealizedPnl: Dec;
+  realizedPnl: Dec;
+  incomeReceived: Dec;
+  /** 總報酬＝已實現＋未實現＋股息（費用已含在成本與淨收入內） */
+  totalReturn: Dec;
+  /** 總報酬 ÷ 累計投入；無投入時為 null */
+  returnRate: Dec | null;
+  /** 有持股但沒有價格、暫以成本計入的資產 */
+  unpriced: InvestmentAsset[];
+}
+
+/** 投資組合總覽（同一幣別；跨幣別換算於 Phase 6 加入） */
+export function summarizePortfolio(
+  assets: InvestmentAsset[],
+  trades: InvestmentTrade[],
+  quotes: PriceQuote[] = [],
+): PortfolioSummary {
+  const byAsset = new Map<string, InvestmentTrade[]>();
+  for (const t of trades) if (!t.deletedAt) byAsset.set(t.assetId, [...(byAsset.get(t.assetId) ?? []), t]);
+  let mv = ZERO, cost = ZERO, invested = ZERO, unreal = ZERO, realized = ZERO, income = ZERO;
+  const unpriced: InvestmentAsset[] = [];
+  const positions: PositionSummary[] = [];
+  for (const asset of assets) {
+    if (asset.deletedAt) continue;
+    let holding: Holding | null = null;
+    let error: string | null = null;
+    try {
+      holding = computeHolding(byAsset.get(asset.id) ?? []);
+    } catch (e) {
+      error = e instanceof Error ? e.message : "交易資料有誤";
+    }
+    const price = latestPrice(asset, quotes);
+    const v = holding && price ? valuation(holding, price.price) : { marketValue: null, unrealizedPnl: null, returnRate: null };
+    positions.push({ asset, holding, error, price, ...v });
+    if (!holding) continue;
+    cost = cost.plus(holding.costBasis);
+    invested = invested.plus(holding.totalInvested);
+    realized = realized.plus(holding.realizedPnl);
+    income = income.plus(holding.incomeReceived);
+    if (v.marketValue) {
+      mv = mv.plus(v.marketValue);
+      unreal = unreal.plus(v.unrealizedPnl!);
+    } else if (holding.quantity.gt(0)) {
+      mv = mv.plus(holding.costBasis);
+      unpriced.push(asset);
+    }
+  }
+  const totalReturn = realized.plus(unreal).plus(income);
+  return {
+    positions,
+    marketValue: mv,
+    costBasis: cost,
+    totalInvested: invested,
+    unrealizedPnl: unreal,
+    realizedPnl: realized,
+    incomeReceived: income,
+    totalReturn,
+    returnRate: invested.isZero() ? null : totalReturn.div(invested),
+    unpriced,
+  };
+}
+
+/** 買入總成本＝股數×價格＋手續費＋稅費 */
+export function buyTotal(t: Pick<InvestmentTrade, "quantity" | "price" | "fee" | "tax">): Dec {
+  return dec(t.quantity).times(dec(t.price)).plus(dec(t.fee)).plus(dec(t.tax));
+}
+
+/** 賣出淨收入＝股數×價格−手續費−稅費 */
+export function sellProceeds(t: Pick<InvestmentTrade, "quantity" | "price" | "fee" | "tax">): Dec {
+  return dec(t.quantity).times(dec(t.price)).minus(dec(t.fee)).minus(dec(t.tax));
+}
+
+/** 股息／利息淨額＝配發總額−稅費−手續費 */
+export function incomeNet(t: Pick<InvestmentTrade, "grossAmount" | "fee" | "tax">): Dec {
+  return dec(t.grossAmount).minus(dec(t.tax)).minus(dec(t.fee));
 }

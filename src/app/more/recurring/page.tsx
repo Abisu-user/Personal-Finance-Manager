@@ -9,7 +9,7 @@ import { PendingList } from "@/components/scheduled/pending-list";
 import { Money } from "@/components/ui/money";
 import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { useAccounts, useCategories, useRecurringRules } from "@/hooks/use-finance-data";
+import { useAccounts, useCategories, useInvestmentAssets, useRecurringRules } from "@/hooks/use-finance-data";
 import {
   createRecurringRule,
   deleteRecurringRule,
@@ -22,7 +22,7 @@ import { describeSchedule, nextOccurrence } from "@/lib/finance/recurring";
 import { isValidDecimal } from "@/lib/money/decimal";
 import { formatDateLabel, localDate } from "@/lib/utils/time";
 
-const KIND_LABEL = { expense: "支出", income: "收入", transfer: "轉帳" } as const;
+const KIND_LABEL = { expense: "支出", income: "收入", transfer: "轉帳", investment_buy: "定期定額" } as const;
 
 export default function RecurringPage() {
   const rules = useRecurringRules();
@@ -31,6 +31,8 @@ export default function RecurringPage() {
   const today = localDate();
   const pending = useMemo(() => pendingOccurrences(rules ?? [], today), [rules, today]);
   const accName = (id: string | null) => accounts?.find((a) => a.id === id)?.name ?? "已刪除帳戶";
+  const assets = useInvestmentAssets();
+  const assetName = (id: string | null) => assets?.find((a) => a.id === id)?.symbol ?? "已刪除股票";
 
   return (
     <div>
@@ -53,7 +55,7 @@ export default function RecurringPage() {
         <p className="rounded-2xl bg-surface px-4 py-10 text-center text-sm text-muted">
           還沒有重複交易。
           <br />
-          例如薪資、房租、訂閱、電話費都可以設定，到期會自動記帳或提醒你確認。
+          例如薪資、房租、訂閱、電話費、股票定期定額都可以設定，到期會自動記帳或提醒你確認。
         </p>
       )}
       <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
@@ -65,7 +67,7 @@ export default function RecurringPage() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{r.title || KIND_LABEL[r.kind]}</div>
                   <div className="truncate text-xs text-muted">
-                    {describeSchedule(r)}・{r.kind === "transfer" ? `${accName(r.accountId)} → ${accName(r.toAccountId)}` : accName(r.accountId)}
+                    {describeSchedule(r)}・{r.kind === "investment_buy" ? `${assetName(r.assetId)}・${accName(r.accountId)}` : r.kind === "transfer" ? `${accName(r.accountId)} → ${accName(r.toAccountId)}` : accName(r.accountId)}
                   </div>
                   <div className="truncate text-xs text-muted">
                     {r.isPaused ? "已暫停" : next ? `下次 ${formatDateLabel(next, today)}・${r.autoCreate ? "自動記帳" : "需確認"}` : "已結束"}
@@ -92,6 +94,7 @@ function RuleEditor({ rule, onDone }: { rule?: RecurringRule; onDone: () => void
   const toast = useToast();
   const allAccounts = useAccounts() ?? [];
   const categories = useCategories() ?? [];
+  const assets = (useInvestmentAssets() ?? []).filter((a) => !a.isArchived || a.id === rule?.assetId);
   const accounts = allAccounts.filter((a) => (a.isActive && !a.isArchived) || a.id === rule?.accountId || a.id === rule?.toAccountId);
   const [kind, setKind] = useState<RecurringRule["kind"]>(rule?.kind ?? "expense");
   const [title, setTitle] = useState(rule?.title ?? "");
@@ -99,6 +102,8 @@ function RuleEditor({ rule, onDone }: { rule?: RecurringRule; onDone: () => void
   const [accountId, setAccountId] = useState(rule?.accountId ?? "");
   const [toAccountId, setToAccountId] = useState(rule?.toAccountId ?? "");
   const [categoryId, setCategoryId] = useState(rule?.categoryId ?? "");
+  const [assetId, setAssetId] = useState(rule?.assetId ?? "");
+  const invest = kind === "investment_buy";
   const [frequency, setFrequency] = useState<RecurringRule["frequency"]>(rule?.frequency ?? "monthly");
   const [interval, setInterval] = useState(String(rule?.interval ?? 1));
   const [startDate, setStartDate] = useState(rule?.startDate ?? localDate());
@@ -116,17 +121,24 @@ function RuleEditor({ rule, onDone }: { rule?: RecurringRule; onDone: () => void
     if (busy) return;
     if (!isValidDecimal(amount)) return setError("請輸入金額");
     const input: RecurringRuleInput = {
-      title: title.trim() || (kind === "transfer" ? "轉帳" : (categories.find((c) => c.id === categoryId)?.name ?? "")),
+      title:
+        title.trim() ||
+        (kind === "transfer"
+          ? "轉帳"
+          : invest
+            ? `${assets.find((a) => a.id === assetId)?.symbol ?? ""} 定期定額`
+            : (categories.find((c) => c.id === categoryId)?.name ?? "")),
       kind,
       amount,
       accountId,
       toAccountId: kind === "transfer" ? toAccountId || null : null,
-      categoryId: kind === "transfer" ? null : categoryId || null,
+      categoryId: kind === "transfer" || invest ? null : categoryId || null,
+      assetId: invest ? assetId || null : null,
       startDate,
       endDate: endDate || null,
       frequency,
       interval: Number(interval || 1),
-      autoCreate,
+      autoCreate: invest ? false : autoCreate,
       isPaused,
       note: note.trim(),
       tagIds: rule?.tagIds ?? [],
@@ -147,8 +159,8 @@ function RuleEditor({ rule, onDone }: { rule?: RecurringRule; onDone: () => void
   return (
     <>
       <form onSubmit={save} className="space-y-3">
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1" role="tablist">
-          {(["expense", "income", "transfer"] as const).map((k) => (
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1" role="tablist">
+          {(["expense", "income", "transfer", "investment_buy"] as const).map((k) => (
             <button type="button" role="tab" aria-selected={kind === k} key={k} onClick={() => setKind(k)}
               className={`h-8 rounded-lg text-sm ${kind === k ? "bg-surface font-semibold shadow-sm" : "text-muted"}`}>
               {KIND_LABEL[k]}
@@ -159,15 +171,29 @@ function RuleEditor({ rule, onDone }: { rule?: RecurringRule; onDone: () => void
           <Labeled label="名稱">
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="例如：房租" className={fieldClass} />
           </Labeled>
-          <Labeled label="金額">
+          <Labeled label={invest ? "每期投入金額" : "金額"}>
             <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" className={`num ${fieldClass}`} />
           </Labeled>
         </div>
-        <AccountSelect label={kind === "income" ? "入帳帳戶" : kind === "transfer" ? "轉出帳戶" : "扣款帳戶"} value={accountId} onChange={setAccountId} accounts={accounts} />
-        {kind === "transfer" ? (
+        {invest && (
+          <Labeled label="股票">
+            <select value={assetId} onChange={(e) => setAssetId(e.target.value)} className={fieldClass} aria-label="股票">
+              <option value="" disabled>
+                {assets.length ? "選擇股票" : "請先到「投資」新增股票"}
+              </option>
+              {assets.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.symbol} {a.name}
+                </option>
+              ))}
+            </select>
+          </Labeled>
+        )}
+        <AccountSelect label={kind === "income" ? "入帳帳戶" : kind === "transfer" ? "轉出帳戶" : "扣款帳戶"} value={accountId} onChange={setAccountId} accounts={invest ? accounts.filter((a) => a.type !== "credit_card" && a.type !== "other_liability") : accounts} />
+        {invest ? null : kind === "transfer" ? (
           <AccountSelect label="轉入帳戶（選信用卡＝自動繳卡費）" value={toAccountId} onChange={setToAccountId} accounts={accounts.filter((a) => a.id !== accountId)} />
         ) : (
-          <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} kind={kind} />
+          <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} kind={kind as "income" | "expense"} />
         )}
         <Labeled label="重複週期">
           <div className="flex items-center gap-2">
@@ -189,10 +215,16 @@ function RuleEditor({ rule, onDone }: { rule?: RecurringRule; onDone: () => void
             <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={fieldClass} aria-label="結束日期" />
           </Labeled>
         </div>
-        <Toggle label="到期自動記帳" hint="關閉時，到期會列在「待確認」，可修改這一次的金額" checked={autoCreate} onChange={setAutoCreate} />
+        {invest ? (
+          <p className="rounded-xl bg-surface-2/50 px-3 py-2 text-xs leading-relaxed text-muted">
+            每期成交股數與價格都不同，到期時會請你確認並填入實際成交資料（可先帶入參考價）。買入不算支出，會增加持股。
+          </p>
+        ) : (
+          <Toggle label="到期自動記帳" hint="關閉時，到期會列在「待確認」，可修改這一次的金額" checked={autoCreate} onChange={setAutoCreate} />
+        )}
         {rule && <Toggle label="暫停" hint="暫停期間不記帳；恢復後會補上暫停期間的各次" checked={isPaused} onChange={setPaused} />}
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="備註（選填）" className={fieldClass} />
-        {pastStart && <p className="text-xs text-muted">開始日期在今天以前：儲存後會補上從開始日到今天的各次{autoCreate ? "（自動記帳）" : "（列在待確認）"}。</p>}
+        {pastStart && <p className="text-xs text-muted">開始日期在今天以前：儲存後會補上從開始日到今天的各次{autoCreate && !invest ? "（自動記帳）" : "（列在待確認）"}。</p>}
         {error && <p className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
         <button disabled={busy} className="h-11 w-full rounded-xl bg-accent text-sm font-semibold text-white disabled:opacity-50">
           {rule ? "儲存" : "建立"}

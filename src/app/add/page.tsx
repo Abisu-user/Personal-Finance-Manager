@@ -7,7 +7,9 @@ import { PageHeader } from "@/components/layout/app-shell";
 import { useApp } from "@/components/providers/app-provider";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { useToast } from "@/components/ui/toast";
-import { useAccounts } from "@/hooks/use-finance-data";
+import { useAccounts, useInvestmentAssets } from "@/hooks/use-finance-data";
+import { TradeSheet } from "@/components/investments/trade-sheet";
+import { saveTrade } from "@/lib/db/investments";
 import { transactionToForm, type TransactionFormValues } from "@/lib/finance/form";
 import { localDate, localTime } from "@/lib/utils/time";
 
@@ -126,13 +128,7 @@ function AddScreen({
             ? undefined
             : {
                 label: "投資交易",
-                content: (
-                  <div className="mt-6 rounded-2xl bg-surface px-4 py-8 text-center text-sm text-muted">
-                    投資交易（買入、賣出、股息）會在 Phase 5 加入。
-                    <br />
-                    目前請先使用支出、收入與轉帳。
-                  </div>
-                ),
+                content: <InvestTab />,
               }
         }
       />
@@ -156,4 +152,38 @@ function cardPaymentDefaults(cardId: string, amount: string | null): Transaction
     date: localDate(),
     time: localTime(),
   };
+}
+
+/** 記帳頁的「投資交易」：選股票後記錄買入、賣出、股息或分割配股 */
+function InvestTab() {
+  const router = useRouter();
+  const { db } = useApp();
+  const assets = (useInvestmentAssets() ?? []).filter((a) => !a.isArchived);
+  const [open, setOpen] = useState(false);
+  if (assets.length === 0)
+    return (
+      <div className="mt-6 rounded-2xl bg-surface px-4 py-8 text-center text-sm text-muted">
+        還沒有股票。
+        <Link href="/investments" className="ml-1 text-accent">
+          到「投資」新增股票或 ETF
+        </Link>
+      </div>
+    );
+  return (
+    <div className="mt-6 rounded-2xl bg-surface p-4 text-sm">
+      <p className="text-muted">記錄股票或 ETF 的買入、賣出、股息與分割配股。買賣股票是資產轉換，不算收支。</p>
+      <button onClick={() => setOpen(true)} className="mt-3 h-11 w-full rounded-xl bg-accent font-semibold text-white">
+        記錄投資交易
+      </button>
+      <TradeSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        mode="buy"
+        onSubmit={async (input) => {
+          await saveTrade(db, input);
+          router.push(`/investments/asset?id=${input.assetId}`);
+        }}
+      />
+    </div>
+  );
 }

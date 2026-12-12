@@ -4,7 +4,9 @@ import { PageHeader } from "@/components/layout/app-shell";
 import { useApp } from "@/components/providers/app-provider";
 import { useAccounts, useCategories } from "@/hooks/use-finance-data";
 import { updateSettings } from "@/lib/db/repository";
-import type { ThemePreference } from "@/lib/domain/types";
+import type { BrokerFeeSettings, ThemePreference } from "@/lib/domain/types";
+import { brokerOrDefault } from "@/lib/finance/tw-fees";
+import { dec, isValidDecimal, toStr } from "@/lib/money/decimal";
 
 function Segment<T extends string>({
   value,
@@ -104,7 +106,53 @@ export default function SettingsPage() {
           );
         })}
       </section>
+      <BrokerSection />
       <p className="mt-3 px-1 text-xs text-muted">主要貨幣：新台幣（TWD）　時區：Asia/Taipei</p>
     </div>
+  );
+}
+
+/** 台股券商手續費：買賣時自動帶入，每筆仍可修改。只存在這台裝置。 */
+function BrokerSection() {
+  const { db, settings } = useApp();
+  const b = brokerOrDefault(settings?.broker);
+  const save = (patch: Partial<BrokerFeeSettings>) => void updateSettings(db, { broker: { ...b, ...patch } });
+  // 折扣以「幾折」輸入：2.8 折 = 0.28；10 折＝無折扣
+  const discountZhe = dec(b.discount).times(10).toFixed();
+  return (
+    <section className="mt-4 space-y-3 rounded-2xl bg-surface p-4" aria-label="券商手續費">
+      <div>
+        <div className="text-sm">台股券商手續費</div>
+        <p className="mt-0.5 text-xs text-muted">手續費＝成交金額 × 0.1425% × 折扣。買賣時自動帶入，每筆仍可修改。設定只存在這台裝置。</p>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <NumField label="折扣（幾折）" value={discountZhe} onCommit={(v) => {
+          const z = dec(v);
+          if (z.gt(0) && z.lte(10)) save({ discount: toStr(z.div(10)) });
+        }} />
+        <NumField label="整股最低" value={b.minFee} onCommit={(v) => save({ minFee: toStr(dec(v)) })} />
+        <NumField label="零股最低" value={b.oddLotMinFee} onCommit={(v) => save({ oddLotMinFee: toStr(dec(v)) })} />
+      </div>
+    </section>
+  );
+}
+
+function NumField({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1 block text-xs text-muted">{label}</span>
+      <input
+        key={value}
+        inputMode="decimal"
+        defaultValue={value}
+        onBlur={(e) => {
+          const v = e.target.value.trim();
+          if (isValidDecimal(v) && v !== value) onCommit(v);
+          else e.target.value = value;
+        }}
+        className="num h-10 w-full min-w-0 rounded-xl bg-surface-2 px-3 text-sm"
+        aria-label={label}
+      />
+    </label>
   );
 }

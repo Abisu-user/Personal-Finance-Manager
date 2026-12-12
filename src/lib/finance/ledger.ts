@@ -159,6 +159,17 @@ export function buildAdjustmentEntries(p: MoneyInput & { accountId: string }): T
   return [entry("account", p.accountId, null, d, p.currency, p.baseRate)];
 }
 
+/**
+ * 投資買入／賣出：只有現金帳戶分錄，不計收支（資產轉換）。
+ * delta：資產口徑，買入為負（現金減少）、賣出為正（現金增加）。
+ * 已實現損益只在投資頁呈現，不寫成收入，避免與本金混在一起。
+ */
+export function buildInvestmentCashEntries(p: MoneyInput & { accountId: string; direction: "out" | "in" }): TransactionEntry[] {
+  const a = dec(p.amount);
+  if (!a.isFinite() || a.lt(0)) throw new LedgerError("invalid_amount", "金額不可為負數");
+  return [entry("account", p.accountId, null, p.direction === "out" ? a.neg() : a, p.currency, p.baseRate)];
+}
+
 // ------------------------------------------------------------------ 驗證
 
 const PNL_KINDS: ReadonlySet<TransactionKind> = new Set(["income", "expense", "refund", "dividend"]);
@@ -180,6 +191,14 @@ export function validateEntries(kind: TransactionKind, entries: TransactionEntry
   if (kind === "balance_adjustment") {
     if (entries.some((e) => e.role !== "account"))
       throw new LedgerError("adjustment_pnl", "餘額調整不可包含收支分錄");
+    return;
+  }
+  if (kind === "investment_buy" || kind === "investment_sell") {
+    if (entries.some((e) => e.role !== "account"))
+      throw new LedgerError("investment_pnl", "買賣股票的本金不可計入收支");
+    const total = entries.reduce((s, e) => s.plus(dec(e.amount)), ZERO);
+    if (kind === "investment_buy" ? total.gt(0) : total.lt(0))
+      throw new LedgerError("investment_direction", kind === "investment_buy" ? "買入應減少現金" : "賣出應增加現金");
     return;
   }
   const byCurrency = new Map<string, Dec>();

@@ -7,7 +7,7 @@ import { CategoryIcon } from "@/components/ui/category-icon";
 import { Money } from "@/components/ui/money";
 import { Reminders } from "@/components/scheduled/reminders";
 import { TransactionRow } from "@/components/transactions/transaction-row";
-import { useAccounts, useBalances, useCategoryMap, useTransactionsInRange } from "@/hooks/use-finance-data";
+import { useAccounts, useBalances, useCategoryMap, useTransactionsInRange, usePortfolio } from "@/hooks/use-finance-data";
 import { computeNetWorth, isLiability, summarizePeriod } from "@/lib/finance/ledger";
 import { ZERO } from "@/lib/money/decimal";
 import { localDate, monthRange } from "@/lib/utils/time";
@@ -21,7 +21,14 @@ export default function HomePage() {
   const cats = useCategoryMap();
 
   const summary = txs ? summarizePeriod(txs, from, to) : null;
-  const net = accounts && balances ? computeNetWorth(accounts, balances, {}) : null;
+  const portfolio = usePortfolio();
+  const base = accounts && balances ? computeNetWorth(accounts, balances, {}) : null;
+  // 淨資產計入投資市值（尚無價格的持股以成本計）
+  const invest = portfolio?.marketValue ?? ZERO;
+  const net =
+    base && portfolio
+      ? { ...base, totalAssets: base.totalAssets.plus(invest), netWorth: base.netWorth.plus(invest) }
+      : null;
 
   const topExpense = summary
     ? [...summary.byCategory.entries()]
@@ -86,6 +93,12 @@ export default function HomePage() {
           </div>
         ))}
       </section>
+      {net && portfolio && portfolio.positions.some((x) => x.holding?.quantity.gt(0)) && (
+        <Link href="/investments" className="mt-2 block px-1 text-xs text-muted">
+          總資產含投資市值 <Money value={invest} />
+          {portfolio.unpriced.length > 0 && `（${portfolio.unpriced.map((a) => a.symbol).join("、")} 尚無價格，以成本計）`}
+        </Link>
+      )}
       {net && net.missingRates.length > 0 && (
         <p className="mt-2 text-xs text-muted">
           {net.missingRates.join("、")} 帳戶尚無匯率，暫未計入淨資產（匯率功能於 Phase 6 加入）。

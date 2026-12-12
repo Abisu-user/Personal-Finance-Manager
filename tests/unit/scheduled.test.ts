@@ -36,7 +36,7 @@ async function rent(accountId: string, p: Partial<RecurringRuleInput> = {}) {
   return createRecurringRule(db, {
     title: "房租", kind: "expense", amount: "12000", accountId, toAccountId: null, categoryId: await cat("住房"),
     startDate: "2026-09-05", endDate: null, frequency: "monthly", interval: 1, autoCreate: true, isPaused: false,
-    note: "", tagIds: [], ...p,
+    note: "", tagIds: [], assetId: null, ...p,
   });
 }
 
@@ -98,7 +98,7 @@ describe("重複交易自動產生", () => {
     const c = await card();
     await createRecurringRule(db, {
       title: "繳卡費", kind: "transfer", amount: "3000", accountId: b.id, toAccountId: c.id, categoryId: null,
-      startDate: "2026-12-01", endDate: null, frequency: "monthly", interval: 1, autoCreate: true, isPaused: false, note: "", tagIds: [],
+      startDate: "2026-12-01", endDate: null, frequency: "monthly", interval: 1, autoCreate: true, isPaused: false, note: "", tagIds: [], assetId: null,
     });
     await generateDueTransactions(db, "2026-12-12");
     const [t] = await live();

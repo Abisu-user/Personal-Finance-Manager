@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/components/providers/app-provider";
 import { fieldClass } from "@/components/scheduled/fields";
+import { InvestConfirmSheet } from "@/components/scheduled/invest-confirm";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useRecurringRules } from "@/hooks/use-finance-data";
@@ -76,7 +77,9 @@ function DueItem({ item }: { item: PendingOccurrence }) {
   const [amount, setAmount] = useState(item.rule.amount);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [filling, setFilling] = useState(false);
   const name = item.rule.title || "重複交易";
+  const invest = item.rule.kind === "investment_buy";
 
   async function act(kind: "confirm" | "skip") {
     if (busy) return;
@@ -102,20 +105,29 @@ function DueItem({ item }: { item: PendingOccurrence }) {
         </span>
       </div>
       <div className="mt-2 flex gap-2">
-        <input
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-          className={`num ${fieldClass}`}
-          aria-label={`${name} 金額`}
-        />
+        {invest ? (
+          <span className="num flex h-11 min-w-0 flex-1 items-center text-sm text-muted">定期定額 {item.rule.amount}</span>
+        ) : (
+          <input
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+            className={`num ${fieldClass}`}
+            aria-label={`${name} 金額`}
+          />
+        )}
         <button onClick={() => void act("skip")} disabled={busy} className="h-11 shrink-0 rounded-xl bg-surface-2 px-3 text-sm disabled:opacity-50">
           略過
         </button>
-        <button onClick={() => void act("confirm")} disabled={busy} className="h-11 shrink-0 rounded-xl bg-accent px-3 text-sm font-semibold text-white disabled:opacity-50">
-          記帳
+        <button
+          onClick={() => (invest ? setFilling(true) : void act("confirm"))}
+          disabled={busy}
+          className="h-11 shrink-0 rounded-xl bg-accent px-3 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {invest ? "填成交" : "記帳"}
         </button>
       </div>
+      <InvestConfirmSheet item={filling ? item : null} onClose={() => setFilling(false)} />
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
     </li>
   );

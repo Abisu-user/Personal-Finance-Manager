@@ -142,3 +142,31 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 - 套用後檢查：0 張表有 DELETE／TRUNCATE 權限、0 條 ALL／DELETE 政策、每張表 SELECT／INSERT／UPDATE 完整；資料不變（4 帳戶／19 分類／4 交易／1 重複交易／1 分期）。
 - 安全建議剩下兩項，皆為已知且接受：`delete_my_account` 可由登入者執行（刪除自己帳號的功能所需）；外洩密碼檢查未開啟（使用者決定，可能需付費方案）。
 - 刪除帳號（`delete_my_account`）未在試跑中實際執行（會真的刪除帳號）；其以 SECURITY DEFINER 與 ON DELETE CASCADE 刪除，不依賴被收回的權限。
+
+
+## Migration 006：投資管理（Phase 5，待套用）
+
+檔案：`supabase/migrations/20261214090000_investments.sql`。只新增欄位與檢查，不修改、不刪除資料。
+
+- `recurring_rules`：新增 `asset_id uuid`；`kind` 允許 `investment_buy`；新增檢查「定期定額必須有 asset_id」。
+- `investment_assets`：新增 `manual_price numeric(24,10)`（必須 > 0）、`manual_price_date date`。
+- `validate_ledger_entries()`：新增 `investment_buy`／`investment_sell` 規則（只能有帳戶分錄、方向正確），與 App 一致。
+- `sync_push`／`sync_pull` 以整列 jsonb 處理，不需修改。
+- Dexie：不需新版本（新欄位不需索引；`UserSettings.broker` 只存本機）。
+
+**試跑（2026-12-12，交易內執行後強制回滾）**，以使用者身分呼叫 `sync_push`：
+
+| 測試 | 結果 |
+|---|---|
+| 新增資產（手動價格 205.5） | applied |
+| 新增資產（手動價格 0） | error（檢查擋下） |
+| 定期定額規則（有 asset_id） | applied |
+| 定期定額規則（沒有 asset_id） | error（檢查擋下） |
+| `investment_buy` 現金 −4933 | applied |
+| `investment_buy` 現金 ＋4933 | error「投資現金流方向錯誤」 |
+| `investment_sell` 含收入分錄 | error「買賣股票的本金不可計入收支」 |
+| `sync_pull` 回傳 `manual_price`、`asset_id` | 正確 |
+
+回滾後確認：新欄位不存在；資料筆數不變（交易 4、重複交易 1、投資資產 0）。
+
+**部署順序**：先套用 Migration 006，再部署 Phase 5 程式（舊版 App 不會送出新欄位，與新結構相容）。

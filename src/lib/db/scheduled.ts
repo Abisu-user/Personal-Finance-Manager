@@ -10,6 +10,7 @@
 import type { Account, InstallmentPlan, RecurringRule, Transaction, TransactionEntry } from "@/lib/domain/types";
 import type { FinanceDB } from "@/lib/db/local-db";
 import { enqueue, newRecordBase } from "@/lib/db/repository";
+import { recurringTradeLink, saveTrade, type TradeInput } from "@/lib/db/investments";
 import { buildExpenseEntries, buildIncomeEntries, buildTransferEntries, validateEntries } from "@/lib/finance/ledger";
 import { dueOccurrences, installmentSchedule, type InstallmentPeriod } from "@/lib/finance/recurring";
 import { dec, toStr } from "@/lib/money/decimal";
@@ -26,7 +27,10 @@ function checkRule(r: RecurringRuleInput) {
   if (!(dec(r.amount).gt(0))) throw new Error("金額必須大於 0");
   if (!r.accountId) throw new Error("請選擇帳戶");
   if (r.kind === "transfer" && (!r.toAccountId || r.toAccountId === r.accountId)) throw new Error("請選擇不同的轉入帳戶");
-  if (r.kind !== "transfer" && !r.categoryId) throw new Error("請選擇分類");
+  if (r.kind === "investment_buy") {
+    if (!r.assetId) throw new Error("請選擇要買的股票");
+    if (r.autoCreate) throw new Error("定期定額每次都需要確認實際成交股數與價格");
+  } else if (r.kind !== "transfer" && !r.categoryId) throw new Error("請選擇分類");
   if (!Number.isInteger(r.interval) || r.interval < 1 || r.interval > 999) throw new Error("重複間隔請輸入 1–999");
   if (r.endDate && r.endDate < r.startDate) throw new Error("結束日期不能早於開始日期");
 }
@@ -144,12 +148,36 @@ export async function confirmOccurrence(db: FinanceDB, ruleId: string, date: str
   await db.transaction("rw", db.recurringRules, db.transactions, db.syncQueue, async () => {
     const rule = await db.recurringRules.get(ruleId);
     if (!rule || rule.deletedAt) throw new Error("找不到重複交易");
+    if (rule.kind === "investment_buy") throw new Error("定期定額請填寫實際成交股數與價格");
     const due = dueOccurrences(rule, today);
     if (due[0] !== date) throw new Error("請依日期順序處理");
     const amt = amount && dec(amount).gt(0) ? toStr(dec(amount)) : rule.amount;
     await putGenerated(db, recurringTx(rule, date, amt, accounts));
     await advanceRule(db, rule, date);
   });
+}
+
+/** 確認定期定額的一期：以實際成交資料建立買入（固定 ID，兩台裝置不會重複） */
+export async function confirmInvestmentOccurrence(
+  db: FinanceDB,
+  ruleId: string,
+  date: string,
+  trade: Omit<TradeInput, "type" | "assetId">,
+  today = localDate(),
+) {
+  await db.transaction(
+    "rw",
+    [db.recurringRules, db.investmentAssets, db.investmentTrades, db.transactions, db.accounts, db.categories, db.syncQueue],
+    async () => {
+      const rule = await db.recurringRules.get(ruleId);
+      if (!rule || rule.deletedAt) throw new Error("找不到重複交易");
+      if (rule.kind !== "investment_buy" || !rule.assetId) throw new Error("這不是定期定額");
+      const due = dueOccurrences(rule, today);
+      if (due[0] !== date) throw new Error("請依日期順序處理");
+      await saveTrade(db, { ...trade, type: "buy", assetId: rule.assetId, tradeTime: trade.tradeTime ?? "09:00:00" }, undefined, recurringTradeLink(rule.id, date));
+      await advanceRule(db, rule, date);
+    },
+  );
 }
 
 /** 略過這一次（不記帳） */
