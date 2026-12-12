@@ -33,6 +33,7 @@
 **Phase 3 雲端同步與帳號**（程式與測試完成；Migration 002 已套用；Migration 003 已套用；尚待真實帳號端對端驗收）
 - Migration `20261212090000_local_first_sync.sql`（只擴充、不刪資料）：accounts／categories 加 revision、deleted_at、server_seq 等欄位；新表 tags、ledger_transactions、investment_assets、investment_trades、sync_conflicts、sync_ops；RPC `sync_push`（opId 冪等、revision 衝突偵測、分錄伺服器端驗證）、`sync_pull`（server_seq 游標、數值以字串回傳）、`delete_my_account`；drift trigger 納入版本控制。已在遠端以交易回滾方式試跑驗證。
 - 同步引擎 `src/lib/sync/`：合併同一筆的佇列項目、每批 200 筆推送、失敗指數退避、增量拉取、衝突（分類／標籤自動以 revision 較大者為準；帳戶／交易／投資由使用者在同步中心選擇）、首次同步合併同名／同 systemKey 預設分類並改寫引用。
+- 開啟網站時未登入 → 先顯示登入畫面（登入／註冊／忘記密碼），登入後進入首頁；可選「暫不登入，只在這台裝置使用」（選擇記在 localStorage，登入或登出時清除）。信件落地頁 `/auth/callback` 不需先登入。
 - 帳號：登入、註冊（確認信）、忘記密碼、變更密碼、登出（保留／移除本機資料，未同步提醒）、刪除帳號（輸入確認文字）。登入不等於開啟同步。
 - 首次登入可把訪客資料（`pfm-local`）匯入帳號資料庫，訪客資料保留。
 - 同步中心 `/more/sync`：開關、立即同步、狀態、待上傳、失敗重試、衝突比對。

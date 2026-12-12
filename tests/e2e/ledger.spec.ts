@@ -5,6 +5,11 @@ import { expect, test, type Page } from "@playwright/test";
  * 只使用測試資料，不碰任何正式資料。
  */
 
+/** 這些測試使用「暫不登入」的本機模式，不連線到雲端 */
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("pfm-guest-mode", "1"));
+});
+
 async function createAccount(page: Page, opts: { type?: string; name: string; opening: string }) {
   await page.getByRole("button", { name: "新增", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "新增帳戶" });

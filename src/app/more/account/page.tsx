@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import Dexie from "dexie";
 import { ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -12,9 +13,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { pendingRecordCount } from "@/lib/sync/engine";
 import { GUEST_IMPORT_KEY, importGuestData, summarizeGuestData, type GuestSummary } from "@/lib/sync/guest-import";
 import { authErrorMessage } from "@/lib/supabase/errors";
+import { SignInForm } from "@/components/auth/sign-in-form";
 
 const input = "h-11 w-full min-w-0 rounded-xl bg-surface-2 px-3 text-sm";
-const primary = "h-11 w-full rounded-xl bg-accent text-sm font-semibold text-white disabled:opacity-50";
 
 export default function AccountPage() {
   const { cloud, userId } = useApp();
@@ -28,99 +29,31 @@ export default function AccountPage() {
       ) : userId ? (
         <SignedIn />
       ) : (
-        <SignInForm />
+        <SignInPanel />
       )}
     </div>
   );
 }
 
-// ------------------------------------------------------------------ 未登入
+// ------------------------------------------------------------------ 未登入（選擇「暫不登入」後從這裡登入）
 
-function SignInForm() {
-  const { cloud } = useApp();
+function SignInPanel() {
+  const router = useRouter();
   const toast = useToast();
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!cloud || busy) return;
-    setBusy(true);
-    setMessage(null);
-    const callback = (next: string) => `${location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
-    try {
-      if (mode === "signin") {
-        const { error } = await cloud.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) throw error;
-        toast({ message: "已登入" });
-      } else if (mode === "signup") {
-        if (password.length < 8) throw new Error("密碼至少 8 個字元");
-        const { data, error } = await cloud.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { emailRedirectTo: callback("/more/account") },
-        });
-        if (error) throw error;
-        if (!data.session) setMessage("已寄出確認信，請到信箱點擊連結完成註冊後再登入。");
-      } else {
-        const { error } = await cloud.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: callback("/more/account/password"),
-        });
-        if (error) throw error;
-        setMessage("若此信箱已註冊，將收到重設密碼的連結。");
-      }
-    } catch (err) {
-      setMessage(authErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl bg-surface p-4">
-      <p className="text-sm leading-relaxed text-muted">
-        登入後可在多台裝置同步。登入不會自動上傳資料，需要在同步中心開啟雲端同步。
+    <div className="space-y-3">
+      <p className="rounded-2xl bg-surface p-4 text-sm leading-relaxed text-muted">
+        目前未登入，資料只存在這台裝置。登入後可在多台裝置同步；登入不會自動上傳資料，需要在同步中心開啟雲端同步。
       </p>
-      <label className="block">
-        <div className="mb-1.5 text-sm">電子郵件</div>
-        <input className={input} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-      </label>
-      {mode !== "forgot" && (
-        <label className="block">
-          <div className="mb-1.5 text-sm">密碼</div>
-          <input
-            className={input}
-            type="password"
-            required
-            minLength={mode === "signup" ? 8 : undefined}
-            autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-      )}
-      {message && <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm">{message}</p>}
-      <button className={primary} disabled={busy}>
-        {busy ? "處理中…" : mode === "signin" ? "登入" : mode === "signup" ? "註冊" : "寄送重設密碼信"}
-      </button>
-      <div className="flex justify-between text-sm">
-        <button type="button" className="text-accent" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); setMessage(null); }}>
-          {mode === "signup" ? "已有帳號？登入" : "建立新帳號"}
-        </button>
-        {mode !== "forgot" ? (
-          <button type="button" className="text-muted" onClick={() => { setMode("forgot"); setMessage(null); }}>
-            忘記密碼
-          </button>
-        ) : (
-          <button type="button" className="text-muted" onClick={() => { setMode("signin"); setMessage(null); }}>
-            返回登入
-          </button>
-        )}
+      <div className="rounded-2xl bg-surface p-4">
+        <SignInForm
+          onSignedIn={() => {
+            toast({ message: "已登入" });
+            router.replace("/");
+          }}
+        />
       </div>
-    </form>
+    </div>
   );
 }
 

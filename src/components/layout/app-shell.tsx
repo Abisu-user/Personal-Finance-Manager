@@ -6,6 +6,11 @@ import { House, LineChart, ListOrdered, Menu, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { NetworkBadge } from "@/components/layout/network-badge";
+import { LoginScreen } from "@/components/auth/login-screen";
+import { useGuestMode } from "@/lib/auth/guest-mode";
+
+/** 不需要先登入就能開啟的頁面（信件連結的落地頁） */
+const PUBLIC_PATHS = ["/auth/callback", "/offline"];
 
 const NAV = [
   { href: "/", label: "首頁", icon: House },
@@ -21,7 +26,11 @@ function isActive(path: string, href: string) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { error, ready } = useApp();
+  const { error, ready, cloud, userId } = useApp();
+  const guest = useGuestMode();
+
+  // 有設定雲端服務、未登入、也沒選擇「暫不登入」→ 先顯示登入畫面
+  if (ready && cloud && !userId && !guest && !PUBLIC_PATHS.includes(path)) return <LoginScreen />;
 
   return (
     <div className="flex h-dvh overflow-hidden">
