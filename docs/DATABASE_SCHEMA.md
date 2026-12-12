@@ -144,7 +144,7 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 - 刪除帳號（`delete_my_account`）未在試跑中實際執行（會真的刪除帳號）；其以 SECURITY DEFINER 與 ON DELETE CASCADE 刪除，不依賴被收回的權限。
 
 
-## Migration 006：投資管理（Phase 5，待套用）
+## Migration 006：投資管理（Phase 5，2026-12-12 已套用為 `investments`）
 
 檔案：`supabase/migrations/20261214090000_investments.sql`。只新增欄位與檢查，不修改、不刪除資料。
 
@@ -170,3 +170,8 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 回滾後確認：新欄位不存在；資料筆數不變（交易 4、重複交易 1、投資資產 0）。
 
 **部署順序**：先套用 Migration 006，再部署 Phase 5 程式（舊版 App 不會送出新欄位，與新結構相容）。
+
+**套用後檢查（2026-12-12）**：新欄位 `recurring_rules.asset_id`（uuid）、`investment_assets.manual_price`（numeric）、`manual_price_date`（date）存在；
+三個檢查（kind、定期定額需股票、價格 > 0）存在；`validate_ledger_entries` 已含投資規則，觸發器 1 個；
+資料不變（帳戶 4、交易 4、重複交易 1、投資資產 0）；仍無任何資料表有 DELETE 權限。
+安全建議只剩已知兩項（`delete_my_account`、外洩密碼檢查）。
