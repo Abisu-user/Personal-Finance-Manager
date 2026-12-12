@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import type { Account, Category, Transaction } from "@/lib/domain/types";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { Money } from "@/components/ui/money";
@@ -35,12 +36,15 @@ export function TransactionRow({
   accounts,
   showDate,
   onClick,
+  selected,
 }: {
   tx: Transaction;
   categories: Map<string, Category>;
   accounts: Account[];
   showDate?: boolean;
   onClick?: () => void;
+  /** 批次選取模式：undefined 表示不在選取模式 */
+  selected?: boolean;
 }) {
   const cat = txCategory(tx, categories);
   const { amount, direction } = displayAmount(tx);
@@ -51,6 +55,16 @@ export function TransactionRow({
 
   const Body = (
     <>
+      {selected !== undefined && (
+        <span
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+            selected ? "border-accent bg-accent text-white" : "border-line"
+          }`}
+          aria-hidden
+        >
+          {selected && <Check size={13} strokeWidth={3} />}
+        </span>
+      )}
       <CategoryIcon name={isTransfer ? "transfer" : (cat?.icon ?? "")} color={isTransfer ? undefined : cat?.color} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{title}</div>
@@ -73,7 +87,11 @@ export function TransactionRow({
   return (
     <li>
       {onClick ? (
-        <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2/60">
+        <button
+          onClick={onClick}
+          aria-pressed={selected}
+          className={`flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2/60 ${selected ? "bg-accent-soft" : ""}`}
+        >
           {Body}
         </button>
       ) : (

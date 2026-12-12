@@ -10,7 +10,11 @@ import { usePendingSyncCount } from "@/hooks/use-finance-data";
 const GROUPS = [
   {
     title: "記帳管理",
-    items: [{ href: "/more/accounts", label: "帳戶管理" }],
+    items: [
+      { href: "/more/accounts", label: "帳戶管理" },
+      { href: "/more/categories", label: "分類管理" },
+      { href: "/more/tags", label: "標籤管理" },
+    ],
   },
   {
     title: "系統設定",
@@ -19,7 +23,6 @@ const GROUPS = [
 ];
 
 const UPCOMING = [
-  "分類與標籤管理（Phase 2）",
   "登入與雲端同步、同步中心（Phase 3）",
   "信用卡、重複交易、分期付款（Phase 4）",
   "iPhone 捷徑與 API Token（Phase 7）",

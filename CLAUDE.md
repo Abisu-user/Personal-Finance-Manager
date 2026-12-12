@@ -33,7 +33,7 @@
 
 ## 程式品質
 
-- 每個階段完成前執行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run build`。
+- 每個階段完成前執行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run build`、`npm run test:e2e`（Playwright，預設用 Edge；其他環境設 `PW_CHANNEL`）。
 - 未執行的測試不得標示為 PASS。
 - 不留沒有功能的按鈕；尚未完成的功能以「Phase N 加入」清楚標示。
 

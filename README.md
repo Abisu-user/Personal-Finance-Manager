@@ -16,7 +16,7 @@
 | 驗證 | Zod |
 | 雲端（Phase 3） | Supabase Auth、PostgreSQL、RLS |
 | PWA | Web App Manifest + 自行實作 Service Worker（`scripts/sw.template.js`） |
-| 測試 | Vitest、fake-indexeddb；E2E（Playwright）於 Phase 9 加入專案 |
+| 測試 | Vitest、fake-indexeddb；E2E：Playwright（預設使用電腦已安裝的 Microsoft Edge） |
 | 部署 | Vercel |
 
 目錄：
@@ -35,6 +35,7 @@ src/
     supabase/          Supabase client（未設定時為純本機模式）
 scripts/               Service Worker 範本與產生腳本
 tests/unit/            單元測試
+tests/e2e/             E2E 測試（Playwright）
 docs/                  規格、計畫、進度、資料庫、財務規則、同步架構、部署
 ```
 
@@ -55,6 +56,7 @@ npm run typecheck    # TypeScript 檢查
 npm run lint         # ESLint
 npm test             # 單元測試
 npm run check        # 以上三項
+npm run test:e2e     # E2E：自動建置並在 3199 埠啟動，測 320–430px 與桌面寬度
 npm run build        # 正式版建置（會產生 public/sw.js）
 npm start            # 執行正式版，測試 PWA 與離線
 ```

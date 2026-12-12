@@ -312,3 +312,28 @@ export function displayAmount(t: Transaction): { amount: Dec; direction: "in" | 
   const first = firstOut ?? t.entries[0];
   return { amount: dec(first?.amount).abs(), direction: "neutral" };
 }
+
+// ------------------------------------------------------------------ 改分類
+
+/** 可以直接改分類的交易種類與對應的分類種類 */
+export const RECATEGORIZABLE: Partial<Record<TransactionKind, "income" | "expense">> = {
+  income: "income",
+  expense: "expense",
+  refund: "expense",
+};
+
+/**
+ * 改分類：只替換收支分錄的 categoryId，金額與帳戶分錄不變。
+ * 轉帳手續費、投資交易等不適用，會丟出錯誤。
+ */
+export function recategorizeEntries(
+  t: Pick<Transaction, "kind" | "entries">,
+  categoryId: string,
+  categoryKind: "income" | "expense",
+): TransactionEntry[] {
+  const expected = RECATEGORIZABLE[t.kind];
+  if (!expected) throw new LedgerError("not_recategorizable", "這類交易不能直接改分類");
+  if (expected !== categoryKind)
+    throw new LedgerError("category_kind", expected === "income" ? "請選擇收入分類" : "請選擇支出分類");
+  return t.entries.map((e) => (e.role === "account" ? e : { ...e, categoryId }));
+}

@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { computeAccountBalances } from "@/lib/finance/ledger";
-import type { Account, Category } from "@/lib/domain/types";
+import type { Account, Category, Tag } from "@/lib/domain/types";
 
 export function useAccounts(): Account[] | undefined {
   const { db } = useApp();
@@ -27,7 +27,29 @@ export function useCategoryMap() {
   return useMemo(() => new Map((cats ?? []).map((c) => [c.id, c])), [cats]);
 }
 
-/** 帳戶餘額：讀取全部有效交易重新計算（資料量大時於 Phase 2 改為快照＋增量） */
+export function useTags(): Tag[] | undefined {
+  const { db } = useApp();
+  return useLiveQuery(
+    async () => (await db.tags.toArray()).filter((t) => !t.deletedAt).sort((a, b) => a.name.localeCompare(b.name, "zh-Hant")),
+    [db],
+  );
+}
+
+export function useTagMap() {
+  const tags = useTags();
+  return useMemo(() => new Map((tags ?? []).map((t) => [t.id, t])), [tags]);
+}
+
+/** 全部有效交易（使用統計、刪除保護提示用） */
+export function useAllTransactions() {
+  const { db } = useApp();
+  return useLiveQuery(async () => (await db.transactions.toArray()).filter((t) => !t.deletedAt), [db]);
+}
+
+/**
+ * 帳戶餘額：讀取全部交易重新計算。
+ * 實測 5 萬筆交易計算約 40ms（見 docs/PROGRESS.md），個人使用量下不需要快照。
+ */
 export function useBalances() {
   const { db } = useApp();
   return useLiveQuery(async () => {

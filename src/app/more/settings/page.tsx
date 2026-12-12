@@ -2,7 +2,7 @@
 
 import { PageHeader } from "@/components/layout/app-shell";
 import { useApp } from "@/components/providers/app-provider";
-import { useAccounts } from "@/hooks/use-finance-data";
+import { useAccounts, useCategories } from "@/hooks/use-finance-data";
 import { updateSettings } from "@/lib/db/repository";
 import type { ThemePreference } from "@/lib/domain/types";
 
@@ -33,6 +33,12 @@ function Segment<T extends string>({
 export default function SettingsPage() {
   const { db, settings } = useApp();
   const accounts = useAccounts() ?? [];
+  const categories = (useCategories() ?? []).filter((c) => !c.isArchived && !c.isHidden);
+  const catLabel = (id: string | null) => {
+    const c = categories.find((x) => x.id === id);
+    const p = c?.parentId ? categories.find((x) => x.id === c.parentId) : undefined;
+    return p ? `${p.name}／${c!.name}` : (c?.name ?? "");
+  };
   return (
     <div>
       <PageHeader title="外觀與記帳設定" />
@@ -75,6 +81,28 @@ export default function SettingsPage() {
             ))}
           </select>
         </label>
+        {(["expense", "income"] as const).map((k) => {
+          const key = k === "expense" ? "defaultExpenseCategoryId" : "defaultIncomeCategoryId";
+          return (
+            <label key={k} className="block">
+              <div className="mb-2 text-sm">預設{k === "expense" ? "支出" : "收入"}分類</div>
+              <select
+                value={settings?.[key] ?? ""}
+                onChange={(e) => void updateSettings(db, { [key]: e.target.value || null })}
+                className="h-10 w-full rounded-xl bg-surface-2 px-3 text-sm"
+              >
+                <option value="">使用上次的分類</option>
+                {categories
+                  .filter((c) => c.kind === k)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {catLabel(c.id)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          );
+        })}
       </section>
       <p className="mt-3 px-1 text-xs text-muted">主要貨幣：新台幣（TWD）　時區：Asia/Taipei</p>
     </div>

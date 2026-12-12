@@ -8,18 +8,21 @@
 import type {
   Account,
   Category,
+  CategoryKind,
   SyncEntity,
   SyncableRecord,
   Transaction,
   TransactionEntry,
   TransactionKind,
+  Tag,
   UserSettings,
 } from "@/lib/domain/types";
-import { validateEntries } from "@/lib/finance/ledger";
+import { LedgerError, recategorizeEntries, validateEntries } from "@/lib/finance/ledger";
+import { txAccountIds, txCategoryIds } from "@/lib/finance/query";
 import { buildDefaultCategories, defaultSettings } from "@/lib/db/defaults";
 import type { FinanceDB } from "@/lib/db/local-db";
 import { uuid } from "@/lib/utils/id";
-import { nowISO } from "@/lib/utils/time";
+import { localDate, localTime, nowISO, toOccurredAt } from "@/lib/utils/time";
 
 type Base = Omit<SyncableRecord, "id">;
 
@@ -97,15 +100,237 @@ export async function updateAccount(db: FinanceDB, id: string, patch: Partial<Ac
   });
 }
 
+/** 依傳入順序重新設定 sortOrder（只寫入有變動的帳戶） */
+export async function reorderAccounts(db: FinanceDB, orderedIds: string[]) {
+  await db.transaction("rw", db.accounts, db.syncQueue, async () => {
+    for (const [i, id] of orderedIds.entries()) {
+      const cur = await db.accounts.get(id);
+      if (!cur || cur.sortOrder === i) continue;
+      const next = { ...cur, sortOrder: i, revision: cur.revision + 1, updatedAt: nowISO() };
+      await db.accounts.put(next);
+      await enqueue(db, "accounts", next, "upsert");
+    }
+  });
+}
+
+/** 刪除保護：帳戶仍被有效交易使用時不可刪除，只能封存。 */
+export async function deleteAccount(db: FinanceDB, id: string) {
+  await db.transaction("rw", db.accounts, db.transactions, db.settings, db.syncQueue, async () => {
+    const cur = await db.accounts.get(id);
+    if (!cur || cur.deletedAt) return;
+    const used = await db.transactions
+      .filter((t) => !t.deletedAt && txAccountIds(t).includes(id))
+      .count();
+    if (used > 0) throw new LedgerError("account_in_use", `此帳戶有 ${used} 筆交易，只能封存不能刪除`);
+    const now = nowISO();
+    const next = { ...cur, deletedAt: now, updatedAt: now, revision: cur.revision + 1 };
+    await db.accounts.put(next);
+    await enqueue(db, "accounts", next, "delete");
+    const s = await db.settings.get("settings");
+    if (s && (s.defaultAccountId === id || s.lastUsedAccountId === id)) {
+      await db.settings.put({
+        ...s,
+        defaultAccountId: s.defaultAccountId === id ? null : s.defaultAccountId,
+        lastUsedAccountId: s.lastUsedAccountId === id ? null : s.lastUsedAccountId,
+        updatedAt: now,
+      });
+    }
+  });
+}
+
 // ------------------------------------------------------------------ 分類
+
+export interface CategoryInput {
+  kind: CategoryKind;
+  name: string;
+  parentId: string | null;
+  icon: string;
+  color: string;
+}
+
+/** 分類最多兩層：子分類的父分類必須是同種類的頂層分類 */
+async function assertValidParent(db: FinanceDB, kind: CategoryKind, parentId: string | null, selfId?: string) {
+  if (!parentId) return;
+  if (parentId === selfId) throw new LedgerError("category_parent", "分類不能以自己為父分類");
+  const parent = await db.categories.get(parentId);
+  if (!parent || parent.deletedAt) throw new LedgerError("category_parent", "找不到父分類");
+  if (parent.kind !== kind) throw new LedgerError("category_parent", "父分類的收入／支出種類不同");
+  if (parent.parentId) throw new LedgerError("category_parent", "子分類下不能再建立子分類");
+  if (selfId) {
+    const hasChildren = await db.categories.where("parentId").equals(selfId).filter((c) => !c.deletedAt).count();
+    if (hasChildren) throw new LedgerError("category_parent", "已有子分類的分類不能變成子分類");
+  }
+}
+
+export async function createCategory(db: FinanceDB, input: CategoryInput): Promise<Category> {
+  const name = input.name.trim();
+  if (!name) throw new LedgerError("category_name", "請輸入分類名稱");
+  return db.transaction("rw", db.categories, db.syncQueue, async () => {
+    await assertValidParent(db, input.kind, input.parentId);
+    const siblings = await db.categories.filter((c) => c.kind === input.kind && c.parentId === input.parentId).toArray();
+    const category: Category = {
+      ...newRecordBase(),
+      id: uuid(),
+      kind: input.kind,
+      name,
+      parentId: input.parentId,
+      icon: input.icon,
+      color: input.color,
+      sortOrder: siblings.reduce((m, c) => Math.max(m, c.sortOrder + 1), 0),
+      isHidden: false,
+      isArchived: false,
+      systemKey: null,
+    };
+    await db.categories.add(category);
+    await enqueue(db, "categories", category, "upsert");
+    return category;
+  });
+}
 
 export async function updateCategory(db: FinanceDB, id: string, patch: Partial<Category>) {
   await db.transaction("rw", db.categories, db.syncQueue, async () => {
     const cur = await db.categories.get(id);
     if (!cur) throw new Error("找不到分類");
-    const next: Category = { ...cur, ...patch, id, revision: cur.revision + 1, updatedAt: nowISO() };
+    if (patch.kind && patch.kind !== cur.kind) throw new LedgerError("category_kind", "分類的收入／支出種類不能修改");
+    if (patch.name !== undefined && !patch.name.trim()) throw new LedgerError("category_name", "請輸入分類名稱");
+    if (cur.systemKey && patch.isArchived) throw new LedgerError("category_system", "系統分類可以改名或隱藏，但不能封存");
+    if (patch.parentId !== undefined && patch.parentId !== cur.parentId)
+      await assertValidParent(db, cur.kind, patch.parentId, id);
+    const next: Category = {
+      ...cur,
+      ...patch,
+      name: (patch.name ?? cur.name).trim(),
+      id,
+      revision: cur.revision + 1,
+      updatedAt: nowISO(),
+    };
     await db.categories.put(next);
     await enqueue(db, "categories", next, "upsert");
+  });
+}
+
+export async function reorderCategories(db: FinanceDB, orderedIds: string[]) {
+  await db.transaction("rw", db.categories, db.syncQueue, async () => {
+    for (const [i, id] of orderedIds.entries()) {
+      const cur = await db.categories.get(id);
+      if (!cur || cur.sortOrder === i) continue;
+      const next = { ...cur, sortOrder: i, revision: cur.revision + 1, updatedAt: nowISO() };
+      await db.categories.put(next);
+      await enqueue(db, "categories", next, "upsert");
+    }
+  });
+}
+
+/**
+ * 重新指定分類：把使用 fromId 的交易全部改到 toId，並封存 fromId。
+ * 交易不會失去分類；同一 Dexie transaction 內完成，失敗時全部不生效。
+ * 回傳被改動的交易筆數。
+ */
+export async function reassignCategory(db: FinanceDB, fromId: string, toId: string): Promise<number> {
+  if (fromId === toId) throw new LedgerError("category_reassign", "請選擇另一個分類");
+  return db.transaction("rw", db.categories, db.transactions, db.settings, db.syncQueue, async () => {
+    const [from, to] = await Promise.all([db.categories.get(fromId), db.categories.get(toId)]);
+    if (!from || !to || to.deletedAt || to.isArchived) throw new LedgerError("category_reassign", "找不到目標分類");
+    if (from.kind !== to.kind) throw new LedgerError("category_reassign", "只能重新指定到同種類（收入／支出）的分類");
+    if (from.systemKey) throw new LedgerError("category_system", "系統分類不能被封存");
+    const children = await db.categories.where("parentId").equals(fromId).filter((c) => !c.deletedAt && !c.isArchived).count();
+    if (children) throw new LedgerError("category_reassign", "請先處理此分類底下的子分類");
+    const now = nowISO();
+    const txs = await db.transactions.filter((t) => !t.deletedAt && txCategoryIds(t).includes(fromId)).toArray();
+    for (const t of txs) {
+      const next: Transaction = {
+        ...t,
+        entries: t.entries.map((e) => (e.role !== "account" && e.categoryId === fromId ? { ...e, categoryId: toId } : e)),
+        revision: t.revision + 1,
+        updatedAt: now,
+      };
+      validateEntries(next.kind, next.entries);
+      await db.transactions.put(next);
+      await enqueue(db, "transactions", next, "upsert");
+    }
+    const archived = { ...from, isArchived: true, revision: from.revision + 1, updatedAt: now };
+    await db.categories.put(archived);
+    await enqueue(db, "categories", archived, "upsert");
+    const s = await db.settings.get("settings");
+    if (s && Object.values(s.lastUsedCategoryId).includes(fromId)) {
+      const last = { ...s.lastUsedCategoryId };
+      for (const k of Object.keys(last) as CategoryKind[]) if (last[k] === fromId) delete last[k];
+      await db.settings.put({ ...s, lastUsedCategoryId: last, updatedAt: now });
+    }
+    return txs.length;
+  });
+}
+
+/** 刪除保護：只有沒有交易、沒有子分類的自訂分類可以刪除；其他請封存或重新指定。 */
+export async function deleteCategory(db: FinanceDB, id: string) {
+  await db.transaction("rw", db.categories, db.transactions, db.syncQueue, async () => {
+    const cur = await db.categories.get(id);
+    if (!cur || cur.deletedAt) return;
+    if (cur.systemKey) throw new LedgerError("category_system", "系統分類不能刪除");
+    const children = await db.categories.where("parentId").equals(id).filter((c) => !c.deletedAt).count();
+    if (children) throw new LedgerError("category_in_use", "請先刪除或移動子分類");
+    const used = await db.transactions.filter((t) => !t.deletedAt && txCategoryIds(t).includes(id)).count();
+    if (used) throw new LedgerError("category_in_use", `此分類有 ${used} 筆交易，請改用「重新指定」或封存`);
+    const now = nowISO();
+    const next = { ...cur, deletedAt: now, updatedAt: now, revision: cur.revision + 1 };
+    await db.categories.put(next);
+    await enqueue(db, "categories", next, "delete");
+  });
+}
+
+// ------------------------------------------------------------------ 標籤
+
+export async function createTag(db: FinanceDB, input: { name: string; color: string }): Promise<Tag> {
+  const name = input.name.trim();
+  if (!name) throw new LedgerError("tag_name", "請輸入標籤名稱");
+  return db.transaction("rw", db.tags, db.syncQueue, async () => {
+    const dup = await db.tags.filter((t) => !t.deletedAt && t.name === name).first();
+    if (dup) {
+      if (!dup.isArchived) throw new LedgerError("tag_duplicate", `已經有「${name}」標籤`);
+      const revived = { ...dup, isArchived: false, revision: dup.revision + 1, updatedAt: nowISO() };
+      await db.tags.put(revived);
+      await enqueue(db, "tags", revived, "upsert");
+      return revived;
+    }
+    const tag: Tag = { ...newRecordBase(), id: uuid(), name, color: input.color, isArchived: false };
+    await db.tags.add(tag);
+    await enqueue(db, "tags", tag, "upsert");
+    return tag;
+  });
+}
+
+export async function updateTag(db: FinanceDB, id: string, patch: Partial<Pick<Tag, "name" | "color" | "isArchived">>) {
+  await db.transaction("rw", db.tags, db.syncQueue, async () => {
+    const cur = await db.tags.get(id);
+    if (!cur || cur.deletedAt) throw new Error("找不到標籤");
+    const name = (patch.name ?? cur.name).trim();
+    if (!name) throw new LedgerError("tag_name", "請輸入標籤名稱");
+    if (name !== cur.name) {
+      const dup = await db.tags.filter((t) => !t.deletedAt && t.id !== id && t.name === name).first();
+      if (dup) throw new LedgerError("tag_duplicate", `已經有「${name}」標籤`);
+    }
+    const next = { ...cur, ...patch, name, revision: cur.revision + 1, updatedAt: nowISO() };
+    await db.tags.put(next);
+    await enqueue(db, "tags", next, "upsert");
+  });
+}
+
+/** 刪除標籤：同時從所有交易移除（交易本身不受影響），屬於明確的使用者操作。 */
+export async function deleteTag(db: FinanceDB, id: string): Promise<number> {
+  return db.transaction("rw", db.tags, db.transactions, db.syncQueue, async () => {
+    const cur = await db.tags.get(id);
+    if (!cur || cur.deletedAt) return 0;
+    const now = nowISO();
+    const txs = await db.transactions.where("tagIds").equals(id).toArray();
+    for (const t of txs) {
+      const next = { ...t, tagIds: t.tagIds.filter((x) => x !== id), revision: t.revision + 1, updatedAt: now };
+      await db.transactions.put(next);
+      await enqueue(db, "transactions", next, "upsert");
+    }
+    const next = { ...cur, deletedAt: now, updatedAt: now, revision: cur.revision + 1 };
+    await db.tags.put(next);
+    await enqueue(db, "tags", next, "delete");
+    return txs.filter((t) => !t.deletedAt).length;
   });
 }
 
@@ -184,6 +409,66 @@ export async function deleteTransactions(db: FinanceDB, ids: string[]): Promise<
       await db.transactions.put(next);
       await enqueue(db, "transactions", next, "delete");
     }
+  });
+}
+
+/**
+ * 複製交易：建立內容相同的新交易，預設日期時間為現在。
+ * 不複製 externalId、關聯的重複規則或分期計畫，避免重複觸發。
+ */
+export async function duplicateTransaction(
+  db: FinanceDB,
+  id: string,
+  when: { date: string; time: string } = { date: localDate(), time: localTime() },
+): Promise<Transaction> {
+  const cur = await db.transactions.get(id);
+  if (!cur || cur.deletedAt) throw new Error("找不到交易");
+  if (cur.investmentTradeId) throw new Error("投資相關交易請從投資頁面新增");
+  return createTransaction(db, {
+    kind: cur.kind,
+    title: cur.title,
+    occurredAt: toOccurredAt(when.date, when.time),
+    occurredDate: when.date,
+    entries: cur.entries.map((e) => ({ ...e })),
+    note: cur.note,
+    tagIds: [...cur.tagIds],
+    fxRate: cur.fxRate,
+    refundOfId: cur.refundOfId,
+  });
+}
+
+/**
+ * 批次改分類。只處理收入／支出／退款且分類種類相符的交易；
+ * 其他交易（轉帳、投資等）略過並回報筆數。全部在同一個 transaction 內完成。
+ */
+export async function batchSetCategory(
+  db: FinanceDB,
+  ids: string[],
+  categoryId: string,
+): Promise<{ updated: number; skipped: number }> {
+  return db.transaction("rw", db.transactions, db.categories, db.syncQueue, async () => {
+    const cat = await db.categories.get(categoryId);
+    if (!cat || cat.deletedAt) throw new Error("找不到分類");
+    let updated = 0;
+    let skipped = 0;
+    const now = nowISO();
+    for (const id of ids) {
+      const cur = await db.transactions.get(id);
+      if (!cur || cur.deletedAt) continue;
+      let entries: TransactionEntry[];
+      try {
+        if (cur.investmentTradeId) throw new Error();
+        entries = recategorizeEntries(cur, categoryId, cat.kind);
+      } catch {
+        skipped++;
+        continue;
+      }
+      const next: Transaction = { ...cur, entries, revision: cur.revision + 1, updatedAt: now };
+      await db.transactions.put(next);
+      await enqueue(db, "transactions", next, "upsert");
+      updated++;
+    }
+    return { updated, skipped };
   });
 }
 
