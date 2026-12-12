@@ -226,7 +226,7 @@ BEGIN
   IF coalesce(p_tx->>'kind', '') NOT IN ('income', 'expense', 'transfer', 'card_payment') THEN
     RETURN jsonb_build_object('error', 'invalid_kind');
   END IF;
-  IF jsonb_typeof(p_tx->'entries') <> 'array' THEN RETURN jsonb_build_object('error', 'invalid_entries'); END IF;
+  IF jsonb_typeof(p_tx->'entries') IS DISTINCT FROM 'array' THEN RETURN jsonb_build_object('error', 'invalid_entries'); END IF;
   FOR e IN SELECT * FROM jsonb_array_elements(p_tx->'entries') LOOP
     IF e->>'role' = 'account' AND NOT EXISTS (
       SELECT 1 FROM public.accounts WHERE id = (e->>'accountId')::uuid AND user_id = t.user_id AND deleted_at IS NULL

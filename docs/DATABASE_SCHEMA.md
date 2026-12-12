@@ -176,7 +176,7 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 資料不變（帳戶 4、交易 4、重複交易 1、投資資產 0）；仍無任何資料表有 DELETE 權限。
 安全建議只剩已知兩項（`delete_my_account`、外洩密碼檢查）。
 
-## Migration 007：iPhone 捷徑 API Token（Phase 7，待套用）
+## Migration 007：iPhone 捷徑 API Token（Phase 7，2026-12-13 已套用為 `api_tokens`）
 
 檔案：`supabase/migrations/20261215090000_api_tokens.sql`。只新增資料表與函式，不修改、不刪除既有資料。
 
@@ -192,3 +192,7 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 context 回傳 4 個帳戶、19 個分類與預設帳戶；錯誤 Token、亂碼皆為 invalid_token；支出新增成功、同 externalId 重送為重複且只有 1 筆；
 缺 externalId、投資類型、別人的帳戶、不平衡分錄皆被拒絕；重新產生後舊 Token 失效、新 Token 可用；超過每分鐘 30 次被限制；撤銷後失效。
 回滾後確認：資料表與函式皆不存在、捷徑交易 0 筆。
+
+**套用後檢查（2026-12-13）**：資料表與 RLS 存在；authenticated 讀不到 token_hash、不能直接新增；anon 不能讀資料表；
+內部函式（雜湊、產生、檢查帳戶）任何角色都不能直接呼叫；Token 管理函式只限 authenticated；捷徑函式 anon 可呼叫（設計如此）。
+資料不變（帳戶 4、分類 19、交易 9、Token 0）。安全建議新增的是預期中的「SECURITY DEFINER 函式可被呼叫」警告（函式內驗證 Token 或 auth.uid()）。

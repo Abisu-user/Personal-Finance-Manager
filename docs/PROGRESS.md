@@ -1,6 +1,6 @@
 # 開發進度
 
-最後更新：2026-12-13（Phase 7 iPhone 捷徑程式完成，分支 `phase-7`；Migration 007 已試跑、待套用）
+最後更新：2026-12-13（Phase 7 iPhone 捷徑程式完成，分支 `phase-7`；Migration 007 已套用；測試版驗收中）
 
 ## 已完成
 
@@ -93,7 +93,7 @@
 
 ## 開發中
 
-**Phase 7 iPhone 捷徑**（分支 `phase-7`；程式與測試完成；Migration 007 已試跑（回滾），待套用）
+**Phase 7 iPhone 捷徑**（分支 `phase-7`；程式與測試完成；Migration 007 已套用；測試版驗收中）
 - 使用者決定（2026-12-13）：捷徑問「金額 → 分類 → 名稱」，帳戶用 Token 的預設帳戶；沒網路或沒同步時改開 App 並預先填好；只做收支捷徑（API 也支援轉帳）。
 - API（規格見 `SHORTCUTS.md`）：`GET /api/v1/shortcuts/categories`、`GET /api/v1/shortcuts/accounts`、`POST /api/v1/shortcuts/transactions`；
   中文錯誤訊息、`externalId` 防重複、每個 Token 每分鐘 30 次、不使用 Service Role Key（資料庫函式驗證 Token）。
@@ -102,7 +102,7 @@
 - 記帳頁支援 `/add?quick=1&amount=&category=&title=`（離線捷徑預先填好）。
 - Migration 007（見 `DATABASE_SCHEMA.md`）：2026-12-13 在雲端試跑後回滾，結果全部符合預期。
 - 測試：單元 125 項（新增捷徑 8 項）、E2E 24 項（新增捷徑頁、教學、離線預填、API 錯誤回應 3 項；各寬度無水平溢出）通過。
-- 尚未：套用 Migration 007、測試版實機設定捷徑驗收、正式部署。
+- 尚未：測試版實機設定捷徑驗收、正式部署。
 
 ## 尚未開始
 - Phase 8–9（見 `DEVELOPMENT_PLAN.md`）。
