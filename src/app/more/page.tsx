@@ -30,6 +30,7 @@ const GROUPS = [
   {
     title: "系統設定",
     items: [
+      { href: "/more/data", label: "備份與資料（匯入匯出）" },
       { href: "/more/shortcuts", label: "iPhone 捷徑" },
       { href: "/more/settings", label: "外觀與記帳設定" },
     ],
@@ -37,7 +38,7 @@ const GROUPS = [
 ];
 
 const UPCOMING = [
-  "財務分析、匯入匯出、備份還原（Phase 8）",
+  "財務分析與月度、年度報表（Phase 8 後半）",
 ];
 
 export default function MorePage() {
@@ -55,7 +56,7 @@ export default function MorePage() {
         <p className="mt-1 text-xs leading-relaxed text-muted">
           {syncing
             ? "雲端同步已開啟，資料同時保存在這台裝置與雲端。"
-            : "資料只存在這台裝置的瀏覽器中。清除網站資料會一併刪除記帳紀錄，備份功能將於 Phase 8 加入。"}
+            : "資料只存在這台裝置的瀏覽器中。清除網站資料會一併刪除記帳紀錄，請定期到「備份與資料」下載備份。"}
           {!syncing && pending ? `　已有 ${pending} 筆變更等待開啟雲端同步。` : ""}
         </p>
       </div>

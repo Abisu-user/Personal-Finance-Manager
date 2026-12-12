@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/app-shell";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { Money } from "@/components/ui/money";
 import { Reminders } from "@/components/scheduled/reminders";
+import { BackupReminder } from "@/components/data/backup-reminder";
 import { NetWorthTrend } from "@/components/charts/trends";
 import { TransactionRow } from "@/components/transactions/transaction-row";
 import { useAccounts, useBalances, useCategoryMap, useTransactionsInRange, usePortfolio } from "@/hooks/use-finance-data";
@@ -108,6 +109,7 @@ export default function HomePage() {
 
       <NetWorthTrend />
 
+      <BackupReminder />
       <Reminders />
 
       {/* 帳戶 */}

@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { ERRORS, ShortcutError, type ErrorCode, type ShortcutContext, API_VERSION, tokenFromHeader } from "@/lib/shortcuts/core";
 
@@ -22,6 +23,8 @@ export function ok(body: Record<string, unknown>, status = 200) {
 }
 
 export function fail(e: unknown) {
+  // 建置時的預先渲染：讀取 request.headers 會丟出 Next.js 內部錯誤，必須交還給 Next.js（改為每次請求時執行）
+  unstable_rethrow(e);
   const err = e instanceof ShortcutError ? e : new ShortcutError("server_error");
   if (!(e instanceof ShortcutError)) console.error("shortcut api", e);
   const { status } = ERRORS[err.code];

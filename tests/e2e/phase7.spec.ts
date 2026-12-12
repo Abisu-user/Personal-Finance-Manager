@@ -48,7 +48,7 @@ test("離線捷徑：開啟預先填好的記帳頁，確認後儲存", async ({
 test("捷徑 API：缺少 Token 與格式錯誤回傳中文錯誤", async ({ request }) => {
   let r = await request.post("/api/v1/shortcuts/transactions", { data: { amount: 120, category: "餐飲", externalId: "e2e-1" } });
   expect(r.status()).toBe(401);
-  let j = await r.json();
+  const j = await r.json();
   expect(j).toMatchObject({ ok: false, error: { code: "unauthorized" } });
   expect(j.message).toContain("缺少 Token");
   expect(r.headers()["cache-control"]).toContain("no-store");
