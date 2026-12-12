@@ -1,0 +1,105 @@
+# 資料庫結構
+
+## 遠端現況（2026-12-12 透過 Supabase MCP 唯讀檢查）
+
+| 項目 | 狀態 |
+|---|---|
+| 專案 | `Personal-Finance-Manager`（ref `fkurkaifadhhhzcmzizf`，ap-southeast-1，Postgres 17）— **ACTIVE_HEALTHY** |
+| Migration | `20261104062503_create_core_finance_tables`（已存入 `supabase/migrations/`，僅供紀錄，不得修改） |
+| 既有資料 | 1 位使用者、profiles 1、accounts 3、categories 17、transactions 0 — **必須保留** |
+| 電腦上 `~/supabase` | 連到另一個專案 `vnikvpgjwxkrspklmfwz`，與本專案無關，**不要在家目錄執行 supabase 指令** |
+
+### 既有結構摘要
+
+- `profiles`（id → auth.users、display_name、base_currency、timezone）
+- `accounts`（user_id、name、account_type ∈ cash/bank/digital_account/e_wallet/brokerage/other、currency、opening_balance numeric(20,6)、is_active、notes）
+- `categories`（user_id、category_type ∈ income/expense、name、icon、color、is_system、sort_order；`unique(user_id, category_type, name)`）
+- `transactions`（單列模型：transaction_type ∈ income/expense/transfer、account_id、category_id、amount > 0、transfer_to_*；觸發器 `validate_finance_transaction` 檢查幣別與分類類型）
+- 觸發器：`set_updated_at`、`handle_new_user`（註冊時建立 profile 與 17 個預設分類）
+- RLS：四張表皆啟用，`auth.uid() = user_id`（profiles 為 `= id`）；anon 已撤銷權限
+
+### 結構漂移（Drift）
+
+遠端有 `public.protect_account_financial_fields()` 與 `protect_account_financial_fields_trigger`（accounts BEFORE UPDATE：帳戶已有交易時禁止改幣別與期初餘額），**不在 Migration 紀錄內**（應是直接在 SQL Editor 建立）。Phase 3 的新 Migration 會以 `CREATE OR REPLACE` 正式納入版本控制。
+
+### 與新資料模型的差異（Phase 3 處理方式）
+
+| 差異 | 處理（新 Migration，不刪除、不改寫既有資料） |
+|---|---|
+| 缺 `revision`、`deleted_at`、增量同步游標 | accounts／categories 新增欄位，既有列 `revision = 1` |
+| account_type 缺 credit_card、stored_value、foreign_currency、other_asset、other_liability | 放寬 CHECK（保留舊值 `digital_account`、`other`，App 端對應為 bank／other_asset） |
+| accounts 缺圖示、顏色、排序、封存、是否計入淨資產、信用卡設定 | 新增可為 null 或有預設值的欄位 |
+| categories 缺 parent_id、is_hidden、is_archived、system_key | 新增欄位；既有 17 個分類以名稱對應 system_key |
+| `transactions` 單列模型無法表示退款、繳卡費、手續費、投資、餘額調整 | **新增** `ledger_transactions` + `ledger_entries` 兩張表承接統一交易＋分錄模型。舊 `transactions` 目前 0 筆，保留不刪，標記為停用 |
+| 預設分類名稱與本機不同（如「其他支出」vs「其他」、「利息收入」vs「利息」） | 首次登入合併時依名稱對應表合併，不建立重複分類 |
+
+**以上皆尚未套用，Phase 3 實作時會先給你看 Migration 內容再套用。**
+
+## 本機資料庫（IndexedDB，Dexie 版本 1）
+
+資料庫名稱：未登入 `pfm-local`；登入後 `pfm-user-<uid>`。
+
+| 資料表 | 主鍵 | 索引 | 說明 |
+|---|---|---|---|
+| accounts | id | type, sortOrder, updatedAt, deletedAt | 帳戶 |
+| categories | id | kind, parentId, sortOrder, updatedAt, systemKey | 收入／支出分類 |
+| tags | id | name, updatedAt | 標籤 |
+| transactions | id | kind, occurredDate, occurredAt, updatedAt, deletedAt, *tagIds, &externalId, investmentTradeId, createdAt | 交易（entries 內嵌） |
+| investmentAssets | id | symbol, assetClass, updatedAt | 投資資產 |
+| investmentTrades | id | assetId, tradeDate, [assetId+tradeDate], updatedAt | 投資交易 |
+| priceQuotes | id | assetId, date, [assetId+date] | 歷史行情（快取，可重建） |
+| fxRates | id | date, [base+quote+date] | 歷史匯率（快取，可重建） |
+| settings | id | — | 使用者設定（單列） |
+| syncQueue | ++seq | &opId, entity, recordId, status | 待同步佇列（outbox） |
+| meta | key | — | 系統旗標（seed 狀態、同步游標） |
+
+所有可同步資料共用欄位：`id (UUID)`、`createdAt`、`updatedAt`、`revision`、`syncedRevision`、`deletedAt`。
+
+## 雲端資料表規劃（Phase 3，以新 Migration 建立）
+
+命名採 snake_case，金額全部 `numeric`（不使用 float）。
+
+```sql
+-- 所有表共用
+id uuid primary key,
+user_id uuid not null references auth.users(id) on delete cascade,
+created_at timestamptz not null,
+updated_at timestamptz not null,
+revision integer not null,
+deleted_at timestamptz,
+server_seq bigint generated always as identity   -- 增量同步游標（伺服器單調遞增，不依賴裝置時鐘）
+```
+
+| 資料表 | 主要欄位 |
+|---|---|
+| accounts | name, type, currency, opening_balance numeric(20,8), opening_date, icon, color, note, sort_order, include_in_net_worth, is_active, is_archived, hidden_on_dashboard, credit_card jsonb |
+| categories | kind, name, parent_id, icon, color, sort_order, is_hidden, is_archived, system_key |
+| tags | name, color, is_archived |
+| transactions | kind, title, occurred_at timestamptz, occurred_date date, fx_rate numeric(24,12), note, investment_trade_id, recurring_rule_id, installment_plan_id, refund_of_id, external_id, source |
+| transaction_entries | transaction_id, line_no, role, account_id, category_id, amount numeric(24,8), currency, base_amount numeric(24,8) |
+| transaction_tags | transaction_id, tag_id |
+| investment_assets | asset_class, symbol, name, market, exchange, currency, price_scale, quantity_scale, bond jsonb |
+| investment_trades | asset_id, type, trade_date, trade_time, quantity numeric(28,10), price numeric(24,10), fee, tax, gross_amount, split_ratio, cash_account_id, transaction_id, note |
+| price_quotes | asset_key（市場+代號，跨使用者共用）, date, price, source — 無 user_id，僅伺服器寫入 |
+| fx_rates | base, quote, date, rate, source — 共用 |
+| api_tokens | name, token_hash, scopes text[], last_used_at, revoked_at |
+| sync_conflicts | entity, record_id, local_payload jsonb, remote_payload jsonb, resolved_at |
+
+### 索引
+
+- 每個使用者資料表：`(user_id, server_seq)`（增量拉取）、`(user_id, updated_at)`。
+- transactions：`(user_id, occurred_date)`、`unique (user_id, external_id) where external_id is not null`（防重複）。
+- transaction_entries：`(transaction_id)`、`(account_id)`。
+- investment_trades：`(user_id, asset_id, trade_date)`。
+- api_tokens：`unique (token_hash)`。
+
+### RLS
+
+- 所有使用者資料表啟用 RLS：`select/insert/update/delete using (user_id = auth.uid())`，`with check (user_id = auth.uid())`。
+- 不提供實體 delete 政策給一般使用者（刪除走 `deleted_at`）；刪除帳號由伺服器以 service role 處理。
+- `price_quotes`、`fx_rates`：authenticated 可讀，只有 service role 可寫。
+- `api_tokens`：使用者只能讀寫自己的；`token_hash` 只能由伺服器端 Route Handler 比對。
+
+### 同步 RPC
+
+`sync_push(ops jsonb)`：在單一交易中依 `revision` 比對（若雲端 revision ≠ 本機 base revision 則寫入 `sync_conflicts` 而不覆蓋），以 `opId` 做 idempotency。詳見 `SYNC_ARCHITECTURE.md`。

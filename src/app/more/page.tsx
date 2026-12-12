@@ -1,0 +1,72 @@
+"use client";
+
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { PageHeader } from "@/components/layout/app-shell";
+import { NetworkBadge } from "@/components/layout/network-badge";
+import { usePendingSyncCount } from "@/hooks/use-finance-data";
+
+/** 只列出已能使用的功能；其他功能依開發階段加入（見 docs/PROGRESS.md） */
+const GROUPS = [
+  {
+    title: "記帳管理",
+    items: [{ href: "/more/accounts", label: "帳戶管理" }],
+  },
+  {
+    title: "系統設定",
+    items: [{ href: "/more/settings", label: "外觀與記帳設定" }],
+  },
+];
+
+const UPCOMING = [
+  "分類與標籤管理（Phase 2）",
+  "登入與雲端同步、同步中心（Phase 3）",
+  "信用卡、重複交易、分期付款（Phase 4）",
+  "iPhone 捷徑與 API Token（Phase 7）",
+  "財務分析、匯入匯出、備份還原（Phase 8）",
+];
+
+export default function MorePage() {
+  const pending = usePendingSyncCount();
+  return (
+    <div>
+      <PageHeader title="更多" />
+      <div className="rounded-2xl bg-surface px-4 py-3 text-sm">
+        <div className="flex items-center justify-between">
+          <span>純本機模式</span>
+          <NetworkBadge />
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          資料只存在這台裝置的瀏覽器中。清除網站資料會一併刪除記帳紀錄，備份功能將於 Phase 8 加入。
+          {pending ? `　已有 ${pending} 筆變更等待啟用雲端同步。` : ""}
+        </p>
+      </div>
+
+      {GROUPS.map((g) => (
+        <section key={g.title} className="mt-5">
+          <h2 className="mb-2 px-1 text-sm font-semibold">{g.title}</h2>
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+            {g.items.map((i) => (
+              <li key={i.href}>
+                <Link href={i.href} className="flex items-center justify-between px-4 py-3.5 text-sm hover:bg-surface-2/60">
+                  {i.label}
+                  <ChevronRight size={16} className="text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      <section className="mt-5">
+        <h2 className="mb-2 px-1 text-sm font-semibold">開發中</h2>
+        <ul className="space-y-1.5 rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
+          {UPCOMING.map((u) => (
+            <li key={u}>{u}</li>
+          ))}
+        </ul>
+      </section>
+      <p className="mt-6 text-center text-xs text-muted">Personal Finance Manager v0.1.0</p>
+    </div>
+  );
+}
