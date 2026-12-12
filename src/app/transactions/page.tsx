@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Copy, Pencil, Search, SlidersHorizontal, Tags, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Pencil, Search, SlidersHorizontal, Tags, Trash2, Undo2, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { useApp } from "@/components/providers/app-provider";
 import { CategoryPicker } from "@/components/categories/category-picker";
 import { KIND_LABEL, TransactionRow, txAccountNames, txCategory } from "@/components/transactions/transaction-row";
+import { AttachmentStrip } from "@/components/transactions/attachments";
+import { RefundSheet } from "@/components/transactions/refund-sheet";
 import { TagChips } from "@/components/transactions/tag-picker";
 import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
 import { Money } from "@/components/ui/money";
@@ -54,10 +56,15 @@ export default function TransactionsPage() {
   const router = useRouter();
   const toast = useToast();
   const [range, setRange] = useState<Range>(() => ({ mode: "month", month: monthRange(localDate()).from }));
-  const [criteria, setCriteria] = useState<TransactionCriteria>(EMPTY_CRITERIA);
+  // 從其他頁面帶入帳戶篩選（例如信用卡頁的「消費紀錄」：/transactions?account=<id>）
+  const [criteria, setCriteria] = useState<TransactionCriteria>(() => {
+    const acc = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("account");
+    return acc ? { ...EMPTY_CRITERIA, accountIds: [acc] } : EMPTY_CRITERIA;
+  });
   const [sort, setSort] = useState<SortKey>("date_desc");
   const [filterOpen, setFilterOpen] = useState(false);
   const [detail, setDetail] = useState<Transaction | null>(null);
+  const [refundOf, setRefundOf] = useState<Transaction | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -351,6 +358,7 @@ export default function TransactionsPage() {
                 </div>
               ))}
             </dl>
+            <AttachmentStrip transactionId={detail.id} />
             {editableMode(detail) ? (
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button
@@ -377,6 +385,18 @@ export default function TransactionsPage() {
             ) : (
               <p className="mt-4 text-center text-xs text-muted">這類交易請從對應的功能頁面修改。</p>
             )}
+            {detail.kind === "expense" && !detail.investmentTradeId && (
+              <button
+                onClick={() => {
+                  setRefundOf(detail);
+                  setDetail(null);
+                }}
+                className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-surface-2 text-sm font-medium"
+              >
+                <Undo2 size={16} />
+                退款
+              </button>
+            )}
             <button
               onClick={() => setConfirmDelete([detail.id])}
               className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-danger/10 text-sm font-semibold text-danger"
@@ -387,6 +407,8 @@ export default function TransactionsPage() {
           </div>
         )}
       </Sheet>
+
+      <RefundSheet original={refundOf} onClose={() => setRefundOf(null)} />
 
       <ConfirmSheet
         open={!!confirmDelete}

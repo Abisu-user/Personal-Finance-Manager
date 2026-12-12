@@ -5,6 +5,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { Money } from "@/components/ui/money";
+import { Reminders } from "@/components/scheduled/reminders";
 import { TransactionRow } from "@/components/transactions/transaction-row";
 import { useAccounts, useBalances, useCategoryMap, useTransactionsInRange } from "@/hooks/use-finance-data";
 import { computeNetWorth, isLiability, summarizePeriod } from "@/lib/finance/ledger";
@@ -90,6 +91,8 @@ export default function HomePage() {
           {net.missingRates.join("、")} 帳戶尚無匯率，暫未計入淨資產（匯率功能於 Phase 6 加入）。
         </p>
       )}
+
+      <Reminders />
 
       {/* 帳戶 */}
       <SectionTitle title="帳戶" href="/more/accounts" />

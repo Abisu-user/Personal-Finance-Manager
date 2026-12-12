@@ -34,11 +34,23 @@ function AddFromQuery() {
   const q = useSearchParams();
   const editId = q.get("edit");
   const copyId = q.get("copy");
+  const payCard = q.get("pay");
+  const payAmount = q.get("amount");
   // 查詢字串改變（例如從編輯頁按底部「新增」）時重新掛載，表單回到初始狀態
-  return <AddScreen key={`${editId}|${copyId}`} editId={editId} copyId={copyId} />;
+  return <AddScreen key={`${editId}|${copyId}|${payCard}`} editId={editId} copyId={copyId} payCard={payCard} payAmount={payAmount} />;
 }
 
-function AddScreen({ editId, copyId }: { editId: string | null; copyId: string | null }) {
+function AddScreen({
+  editId,
+  copyId,
+  payCard,
+  payAmount,
+}: {
+  editId: string | null;
+  copyId: string | null;
+  payCard: string | null;
+  payAmount: string | null;
+}) {
   const { db } = useApp();
   const router = useRouter();
   const toast = useToast();
@@ -99,7 +111,7 @@ function AddScreen({ editId, copyId }: { editId: string | null; copyId: string |
       <TransactionForm
         key={loaded.state === "new" ? "new" : `${loaded.state}-${loaded.id}`}
         editId={isEdit ? loaded.id : undefined}
-        initial={loaded.state === "new" ? undefined : loaded.values}
+        initial={loaded.state === "new" ? (payCard ? cardPaymentDefaults(payCard, payAmount) : undefined) : loaded.values}
         onSaved={(addAnother) => {
           toast({ message: isEdit ? "已儲存修改" : "已記帳" });
           if (addAnother) return;
@@ -126,4 +138,22 @@ function AddScreen({ editId, copyId }: { editId: string | null; copyId: string |
       />
     </div>
   );
+}
+
+/** 從信用卡頁按「繳卡費」：轉帳模式，轉入帳戶＝信用卡，金額＝本期未繳 */
+function cardPaymentDefaults(cardId: string, amount: string | null): TransactionFormValues {
+  return {
+    mode: "transfer",
+    amount: amount && /^\d+(\.\d+)?$/.test(amount) ? amount : "",
+    accountId: "",
+    toAccountId: cardId,
+    amountIn: "",
+    fee: "",
+    categoryId: "",
+    title: "信用卡繳款",
+    note: "",
+    tagIds: [],
+    date: localDate(),
+    time: localTime(),
+  };
 }

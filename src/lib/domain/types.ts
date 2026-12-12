@@ -152,6 +152,68 @@ export interface Transaction extends SyncableRecord {
   source: "app" | "shortcut" | "import" | "recurring";
 }
 
+// ---------------------------------------------------------------- 重複交易與分期（Phase 4）
+
+export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
+
+/**
+ * 重複交易規則。每一次（occurrence）的日期由 startDate 依頻率推算：
+ * 每月／每年以 startDate 的「日」為準，該月沒有這一天時取月底（不會因此漂移）。
+ */
+export interface RecurringRule extends SyncableRecord {
+  title: string;
+  kind: "income" | "expense" | "transfer";
+  amount: DecimalString;
+  accountId: string;
+  /** 轉帳的轉入帳戶 */
+  toAccountId: string | null;
+  categoryId: string | null;
+  startDate: ISODate;
+  endDate: ISODate | null;
+  frequency: RecurrenceFrequency;
+  /** 每 N 個單位一次（自訂週期），至少 1 */
+  interval: number;
+  /** true：到期自動記帳；false：到期後等待確認 */
+  autoCreate: boolean;
+  isPaused: boolean;
+  /** 已處理（已記帳或略過）到哪一次的日期；null＝尚未處理任何一次 */
+  lastHandledDate: ISODate | null;
+  note: string;
+  tagIds: string[];
+}
+
+/**
+ * 分期付款計畫。每期依 firstDate 每月一次自動記一筆支出（信用卡＝出帳增加欠款）。
+ * 總額不在購買當下計入支出，避免重複計算。
+ */
+export interface InstallmentPlan extends SyncableRecord {
+  title: string;
+  /** 原始金額（本金） */
+  totalAmount: DecimalString;
+  periods: number;
+  /** 分期手續費總額（計為「手續費」支出，平均分攤，尾差放最後一期） */
+  fee: DecimalString;
+  firstDate: ISODate;
+  accountId: string;
+  categoryId: string;
+  /** 已產生（已記帳）到第幾期 */
+  generatedPeriods: number;
+  status: "active" | "completed" | "cancelled";
+  note: string;
+}
+
+/** 交易附件（照片）。只存在這台裝置，不同步。 */
+export interface Attachment {
+  id: string;
+  transactionId: string;
+  blob: Blob;
+  mime: string;
+  size: number;
+  width: number;
+  height: number;
+  createdAt: ISODateTime;
+}
+
 // ---------------------------------------------------------------- 投資
 
 export type AssetClass = "stock" | "etf" | "bond" | "fund" | "currency";
@@ -256,7 +318,9 @@ export type SyncEntity =
   | "tags"
   | "transactions"
   | "investmentAssets"
-  | "investmentTrades";
+  | "investmentTrades"
+  | "recurringRules"
+  | "installmentPlans";
 
 export interface SyncOperation {
   seq?: number; // Dexie auto-increment

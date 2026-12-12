@@ -10,11 +10,11 @@ import { Money } from "@/components/ui/money";
 import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useAccounts, useAllTransactions, useBalances } from "@/hooks/use-finance-data";
-import { createAccount, deleteAccount, reorderAccounts, updateAccount, type AccountInput } from "@/lib/db/repository";
+import { adjustAccountBalance, createAccount, deleteAccount, reorderAccounts, updateAccount, type AccountInput } from "@/lib/db/repository";
 import type { Account, AccountType } from "@/lib/domain/types";
 import { isLiability } from "@/lib/finance/ledger";
 import { accountUsage } from "@/lib/finance/query";
-import { ZERO, isValidDecimal } from "@/lib/money/decimal";
+import { ZERO, dec, isValidDecimal, toStr, type Dec } from "@/lib/money/decimal";
 import { localDate } from "@/lib/utils/time";
 
 const TYPES: { type: AccountType; label: string; icon: string; color: string }[] = [
@@ -116,7 +116,7 @@ export default function AccountsPage() {
         </button>
       )}
       <p className="mt-4 px-1 text-xs leading-relaxed text-muted">
-        點帳戶可以修改名稱、圖示、初始餘額等設定。已有交易的帳戶只能封存不能刪除，避免交易失去帳戶。餘額調整（留下調整紀錄）將於 Phase 4 加入。
+        點帳戶可以修改名稱、圖示、初始餘額、信用卡帳單設定，或做「餘額調整」（對帳差額會留下一筆調整紀錄）。已有交易的帳戶只能封存不能刪除，避免交易失去帳戶。
       </p>
 
       <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing === "new" ? "新增帳戶" : "編輯帳戶"}>
@@ -125,6 +125,7 @@ export default function AccountsPage() {
             key={editing === "new" ? "new" : editing.id}
             account={editing === "new" ? undefined : editing}
             used={editing === "new" ? 0 : (usage.get(editing.id) ?? 0)}
+            balance={editing === "new" ? ZERO : (balances?.get(editing.id) ?? ZERO)}
             nextOrder={ordered.reduce((m, a) => Math.max(m, a.sortOrder + 1), 0)}
             onDone={() => setEditing(null)}
           />
@@ -137,11 +138,13 @@ export default function AccountsPage() {
 function AccountEditor({
   account,
   used,
+  balance,
   nextOrder,
   onDone,
 }: {
   account?: Account;
   used: number;
+  balance: Dec;
   nextOrder: number;
   onDone: () => void;
 }) {
@@ -162,7 +165,13 @@ function AccountEditor({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
+  const [issuer, setIssuer] = useState(account?.creditCard?.issuer ?? "");
+  const [creditLimit, setCreditLimit] = useState(account?.creditCard?.creditLimit ?? "");
+  const [statementDay, setStatementDay] = useState(String(account?.creditCard?.statementDay ?? ""));
+  const [dueDay, setDueDay] = useState(String(account?.creditCard?.dueDay ?? ""));
   const liability = type === "credit_card" || type === "other_liability";
+  const isCard = type === "credit_card";
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     if (busy) return;
@@ -185,7 +194,20 @@ function AccountEditor({
     const ob = String(opening).trim() || "0";
     if (!isValidDecimal(ob)) return setError("初始金額格式錯誤");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(openingDate)) return setError("請選擇初始餘額日期");
-    const common = { name: nm, openingBalance: ob, openingDate, icon, color, note: note.trim(), includeInNetWorth, isActive, hiddenOnDashboard };
+    let creditCard: Account["creditCard"];
+    if (isCard) {
+      const lim = creditLimit.trim() || "0";
+      if (!isValidDecimal(lim) || dec(lim).isNegative()) return setError("信用額度格式錯誤");
+      const sd = Number(statementDay || 31);
+      const dd = Number(dueDay || 15);
+      if (!Number.isInteger(sd) || sd < 1 || sd > 31) return setError("結帳日請輸入 1–31");
+      if (!Number.isInteger(dd) || dd < 1 || dd > 31) return setError("繳款截止日請輸入 1–31");
+      creditCard = { issuer: issuer.trim(), creditLimit: lim, statementDay: sd, dueDay: dd };
+    }
+    const common = {
+      name: nm, openingBalance: ob, openingDate, icon, color, note: note.trim(), includeInNetWorth, isActive, hiddenOnDashboard,
+      ...(isCard ? { creditCard } : {}),
+    };
     if (account) {
       void run(() => updateAccount(db, account.id, common), "已儲存帳戶");
     } else {
@@ -257,8 +279,24 @@ function AccountEditor({
           <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} className="min-w-0 rounded-xl bg-surface-2 px-3 text-sm" />
         </label>
         {liability && <p className="text-xs text-muted">信用卡等負債帳戶請輸入欠款（正數），會計入總負債而不是資產。</p>}
+        {isCard && (
+          <div className="space-y-2 rounded-xl bg-surface-2/50 p-3">
+            <div className="text-xs font-medium text-muted">信用卡設定</div>
+            <div className="grid grid-cols-2 gap-2">
+              <input value={issuer} onChange={(e) => setIssuer(e.target.value)} maxLength={40} placeholder="發卡銀行" aria-label="發卡銀行"
+                className="h-11 min-w-0 rounded-xl bg-surface-2 px-3 text-sm outline-none placeholder:text-muted" />
+              <input inputMode="decimal" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value.replace(/[^\d.]/g, ""))} placeholder="信用額度" aria-label="信用額度"
+                className="num h-11 min-w-0 rounded-xl bg-surface-2 px-3 text-sm outline-none placeholder:text-muted" />
+              <input inputMode="numeric" value={statementDay} onChange={(e) => setStatementDay(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="每月結帳日（1–31）" aria-label="結帳日"
+                className="num h-11 min-w-0 rounded-xl bg-surface-2 px-3 text-sm outline-none placeholder:text-muted" />
+              <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="繳款截止日（1–31）" aria-label="繳款截止日"
+                className="num h-11 min-w-0 rounded-xl bg-surface-2 px-3 text-sm outline-none placeholder:text-muted" />
+            </div>
+            <p className="text-xs text-muted">結帳日填 31 代表每月月底。未填時以月底結帳、次月 15 日繳款估算。</p>
+          </div>
+        )}
         {account && used > 0 && (
-          <p className="text-xs text-muted">修改初始餘額會連同 {used} 筆交易一起重新計算目前餘額。若要記錄「對帳差額」，請使用 Phase 4 的餘額調整。</p>
+          <p className="text-xs text-muted">修改初始餘額會連同 {used} 筆交易一起重新計算目前餘額。若要記錄「對帳差額」，請用下方的「餘額調整」。</p>
         )}
 
         <details className="rounded-xl bg-surface-2/50 px-3 py-2 text-sm" open={!!account}>
@@ -285,6 +323,11 @@ function AccountEditor({
         </button>
 
         {account && (
+          <button type="button" onClick={() => setAdjusting(true)} className="h-10 w-full rounded-xl bg-surface-2 text-sm">
+            餘額調整（對帳）
+          </button>
+        )}
+        {account && (
           <div className="grid grid-cols-2 gap-2 text-sm">
             <button
               type="button"
@@ -308,6 +351,11 @@ function AccountEditor({
           </div>
         )}
       </form>
+      {account && (
+        <Sheet open={adjusting} onClose={() => setAdjusting(false)} title="餘額調整">
+          {adjusting && <AdjustBalance account={account} balance={balance} onDone={() => { setAdjusting(false); onDone(); }} />}
+        </Sheet>
+      )}
       <ConfirmSheet
         open={confirmDel}
         title={`刪除「${account?.name}」？`}
@@ -327,5 +375,65 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
       <span>{label}</span>
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--accent)]" />
     </label>
+  );
+}
+
+/** 依實際餘額產生一筆「餘額調整」交易：只影響帳戶，不計入收支 */
+function AdjustBalance({ account, balance, onDone }: { account: Account; balance: Dec; onDone: () => void }) {
+  const { db } = useApp();
+  const toast = useToast();
+  const liability = isLiability(account);
+  // 顯示口徑：負債帳戶以欠款正數表示
+  const shown = liability ? balance.neg() : balance;
+  const [actual, setActual] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const valid = actual.trim() !== "" && isValidDecimal(actual.trim());
+  const target = valid ? dec(actual.trim()) : null;
+  const diff = target ? target.minus(shown) : null;
+
+  async function save() {
+    if (!target || !diff || busy) return;
+    if (diff.isZero()) return setError("金額與目前餘額相同，不需要調整");
+    setBusy(true);
+    setError(null);
+    try {
+      // 資產口徑的變動：負債帳戶欠款增加＝資產減少
+      await adjustAccountBalance(db, account, toStr(liability ? diff.neg() : diff), note.trim());
+      toast({ message: "已調整餘額，並留下調整紀錄" });
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "調整失敗");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex justify-between rounded-xl bg-surface-2/50 px-3 py-2.5">
+        <span className="text-muted">{liability ? "目前欠款" : "目前餘額"}</span>
+        <Money value={shown} currency={account.currency} />
+      </div>
+      <input
+        inputMode="decimal"
+        value={actual}
+        onChange={(e) => setActual(e.target.value.replace(/[^\d.-]/g, ""))}
+        placeholder={liability ? "實際欠款（看帳單或網銀）" : "實際餘額（看存摺或網銀）"}
+        aria-label={liability ? "實際欠款" : "實際餘額"}
+        className="num h-11 w-full rounded-xl bg-surface-2 px-3 outline-none placeholder:text-muted"
+      />
+      <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="備註（選填，例如：利息、對帳差額）"
+        className="h-11 w-full rounded-xl bg-surface-2 px-3 outline-none placeholder:text-muted" />
+      {diff && !diff.isZero() && (
+        <p className="text-xs text-muted">
+          將新增一筆調整 <Money value={diff} currency={account.currency} signed />，不計入收入或支出。
+        </p>
+      )}
+      {error && <p className="rounded-xl bg-danger/10 px-3 py-2 text-danger">{error}</p>}
+      <button onClick={() => void save()} disabled={!valid || busy} className="h-11 w-full rounded-xl bg-accent font-semibold text-white disabled:opacity-50">
+        確認調整
+      </button>
+    </div>
   );
 }

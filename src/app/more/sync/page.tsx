@@ -19,6 +19,8 @@ const ENTITY_LABEL: Record<SyncEntity, string> = {
   transactions: "交易",
   investmentAssets: "投資標的",
   investmentTrades: "投資交易",
+  recurringRules: "重複交易",
+  installmentPlans: "分期付款",
 };
 
 const STATUS_LABEL: Record<SyncStatus, string> = {

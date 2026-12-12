@@ -68,6 +68,10 @@ export async function importGuestData(target: FinanceDB, guest?: FinanceDB): Pro
             const t = rec as Transaction;
             next = { ...next, entries: t.entries.map((x) => ({ ...x, categoryId: to(x.categoryId) })) } as Transaction;
           }
+          if (entity === "recurringRules" || entity === "installmentPlans") {
+            const r = rec as SyncableRecord & { categoryId: string | null };
+            next = { ...next, categoryId: to(r.categoryId) } as SyncableRecord;
+          }
           await target.table(entity).put(next);
           await target.syncQueue.add({
             opId: uuid(),

@@ -20,6 +20,9 @@ import type {
   Tag,
   Transaction,
   UserSettings,
+  Attachment,
+  InstallmentPlan,
+  RecurringRule,
 } from "@/lib/domain/types";
 
 export interface MetaRow {
@@ -40,6 +43,9 @@ export class FinanceDB extends Dexie {
   syncQueue!: EntityTable<SyncOperation, "seq">;
   meta!: EntityTable<MetaRow, "key">;
   syncConflicts!: EntityTable<SyncConflict, "id">;
+  recurringRules!: EntityTable<RecurringRule, "id">;
+  installmentPlans!: EntityTable<InstallmentPlan, "id">;
+  attachments!: EntityTable<Attachment, "id">;
 
   constructor(name: string) {
     super(name);
@@ -61,6 +67,14 @@ export class FinanceDB extends Dexie {
     // 版本 2：Phase 3 同步衝突（只新增資料表，既有資料不變）
     this.version(2).stores({
       syncConflicts: "id, entity, recordId, createdAt",
+    });
+    // 版本 3：Phase 4 重複交易、分期、附件（附件只存本機）；交易加上關聯索引。既有資料不變。
+    this.version(3).stores({
+      transactions:
+        "id, kind, occurredDate, occurredAt, updatedAt, deletedAt, *tagIds, &externalId, investmentTradeId, createdAt, recurringRuleId, installmentPlanId, refundOfId",
+      recurringRules: "id, updatedAt, deletedAt",
+      installmentPlans: "id, status, updatedAt, deletedAt",
+      attachments: "id, transactionId, createdAt",
     });
   }
 }

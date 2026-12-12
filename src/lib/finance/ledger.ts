@@ -138,6 +138,17 @@ export function buildRefundEntries(
   ];
 }
 
+/** 原支出扣除已退款（未刪除）後還可以退的金額 */
+export function refundableAmount(original: Transaction, refunds: Transaction[]): Dec {
+  const spent = original.entries.filter((e) => e.role === "expense").reduce((s, e) => s.plus(dec(e.amount)), ZERO);
+  const refunded = refunds
+    .filter((r) => !r.deletedAt && r.refundOfId === original.id)
+    .flatMap((r) => r.entries.filter((e) => e.role === "expense"))
+    .reduce((s, e) => s.minus(dec(e.amount)), ZERO);
+  const left = spent.minus(refunded);
+  return left.isNegative() ? ZERO : left;
+}
+
 /**
  * 餘額調整：只影響帳戶，不計入收支，但會留下紀錄。
  * delta 為「資產增加為正」。

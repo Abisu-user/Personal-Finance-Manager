@@ -4,9 +4,12 @@ import { useMemo, useRef, useState } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { CategoryIcon } from "@/components/ui/category-icon";
+import { useToast } from "@/components/ui/toast";
+import { AttachmentPicker } from "@/components/transactions/attachments";
 import { TagChips } from "@/components/transactions/tag-picker";
 import { useAccounts, useCategories, useTags } from "@/hooks/use-finance-data";
 import { createTransaction, updateSettings, updateTransaction } from "@/lib/db/repository";
+import { addAttachments } from "@/lib/attachments";
 import type { Account, CategoryKind } from "@/lib/domain/types";
 import { buildExpenseEntries, buildIncomeEntries, buildTransferEntries } from "@/lib/finance/ledger";
 import type { FormMode, TransactionFormValues } from "@/lib/finance/form";
@@ -40,6 +43,7 @@ export function TransactionForm({
   extraTab?: { label: string; content: React.ReactNode };
 }) {
   const { db, settings } = useApp();
+  const toast = useToast();
   const allAccounts = useAccounts();
   const categories = useCategories();
   const tags = useTags();
@@ -56,6 +60,7 @@ export function TransactionForm({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
   const [tagIds, setTagIds] = useState<string[]>(initial?.tagIds ?? []);
+  const [photos, setPhotos] = useState<File[]>([]);
   const [date, setDate] = useState(() => initial?.date ?? localDate());
   const [time, setTime] = useState(() => initial?.time ?? localTime());
   const [more, setMore] = useState(Boolean(initial && (initial.note || initial.tagIds.length)) || Boolean(editId));
@@ -99,9 +104,14 @@ export function TransactionForm({
   const setCategoryId = (id: string) => setCatChoice((x) => ({ ...x, [kind]: id }));
 
   const prefAccount = settings?.defaultAccountId ?? settings?.lastUsedAccountId;
+  // 繳卡費等「已指定轉入帳戶」時，預設轉出帳戶避開轉入帳戶本身與負債帳戶
+  const payFrom = initial?.toAccountId && !initial.accountId
+    ? accounts.filter((a) => a.id !== initial.toAccountId && a.type !== "credit_card" && a.type !== "other_liability")
+    : accounts;
   const accountId =
     accounts.find((a) => a.id === accountChoice)?.id ??
-    accounts.find((a) => a.id === prefAccount)?.id ??
+    payFrom.find((a) => a.id === prefAccount)?.id ??
+    payFrom[0]?.id ??
     accounts[0]?.id ??
     "";
   const fromAcc = accounts.find((a) => a.id === accountId);
@@ -117,6 +127,7 @@ export function TransactionForm({
     setFee("");
     setAmountIn("");
     setTagIds([]);
+    setPhotos([]);
     setError(null);
     setDate(localDate());
     setTime(localTime());
@@ -193,8 +204,17 @@ export function TransactionForm({
           entries: build({ accountId: acc.id, categoryId: v.categoryId, amount: v.amount, currency: acc.currency }),
         };
       }
+      let txId = editId;
       if (editId) await updateTransaction(db, editId, payload);
-      else await createTransaction(db, payload);
+      else txId = (await createTransaction(db, payload)).id;
+      if (photos.length && txId) {
+        try {
+          await addAttachments(db, txId, photos);
+        } catch (e) {
+          // 交易已儲存；照片失敗只提示，不擋記帳（也不能停在表單，避免再按一次重複記帳）
+          toast({ message: `交易已儲存，但照片未加入：${e instanceof Error ? e.message : "未知錯誤"}`, tone: "error" });
+        }
+      }
       if (!editId && v.kind !== "transfer") {
         await updateSettings(db, {
           lastUsedAccountId: v.accountId,
@@ -355,7 +375,8 @@ export function TransactionForm({
             {!more && (
               <span className="ml-1 text-xs">
                 （{date === localDate() ? "今天" : date} {time}
-                {tagIds.length ? `・${tagIds.length} 個標籤` : ""}）
+                {tagIds.length ? `・${tagIds.length} 個標籤` : ""}
+                {photos.length ? `・${photos.length} 張照片` : ""}）
               </span>
             )}
           </button>
@@ -377,6 +398,7 @@ export function TransactionForm({
                 className="w-full rounded-xl bg-surface px-3 py-2 text-sm outline-none placeholder:text-muted"
                 maxLength={1000}
               />
+              <AttachmentPicker transactionId={editId} staged={photos} onStage={setPhotos} />
             </div>
           )}
 

@@ -187,7 +187,7 @@ function LogoutSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
           <input type="radio" name="logout" checked={removeLocal} onChange={() => setRemoveLocal(true)} className="mt-1" />
           <span>
             <span className="font-medium">移除此帳號在這台裝置的資料</span>
-            <span className="block text-muted">適合共用裝置。雲端資料不受影響。</span>
+            <span className="block text-muted">適合共用裝置。雲端資料不受影響；交易照片只存在這台裝置，會一併刪除。</span>
           </span>
         </label>
       </div>

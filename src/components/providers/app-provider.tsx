@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDB, requestPersistentStorage, type FinanceDB } from "@/lib/db/local-db";
 import { ensureSeeded } from "@/lib/db/repository";
+import { generateDueTransactions } from "@/lib/db/scheduled";
 import type { UserSettings } from "@/lib/domain/types";
 import { applyTheme } from "@/lib/utils/theme";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
@@ -103,6 +104,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const ready = Boolean(db && seeded === db);
   const sync = useSyncController(ready ? db : null, cloud, userId, settings?.cloudSyncEnabled ?? false);
+  useScheduledGeneration(ready ? db : null);
 
   // 尚未知道登入狀態前先用訪客資料庫物件佔位（ready = false，頁面不會渲染）
   const value: AppState = {
@@ -209,4 +211,50 @@ export function useApp(): AppState {
   const v = useContext(Ctx);
   if (!v) throw new Error("useApp 必須在 AppProvider 內使用");
   return v;
+}
+
+/**
+ * 到期的重複交易與分期自動記帳：開啟時、回到前景時、規則或計畫變更時、每 30 分鐘（跨日）。
+ * 只寫入本機；有開同步時再由同步排程上傳。重複執行不會重複記帳。
+ */
+function useScheduledGeneration(db: FinanceDB | null) {
+  const signature = useLiveQuery(
+    async () => {
+      if (!db) return "";
+      const [r, p] = await Promise.all([db.recurringRules.toArray(), db.installmentPlans.toArray()]);
+      return [...r, ...p].map((x) => `${x.id}:${x.revision}`).join("|");
+    },
+    [db],
+    "",
+  );
+  const running = useRef(false);
+  const run = useCallback(async () => {
+    if (!db || running.current) return;
+    running.current = true;
+    try {
+      const report = await generateDueTransactions(db);
+      if (report.errors.length) console.warn("自動記帳略過：", report.errors);
+    } catch (e) {
+      console.warn("自動記帳失敗", e);
+    } finally {
+      running.current = false;
+    }
+  }, [db]);
+
+  useEffect(() => {
+    if (!db) return;
+    const t = setTimeout(() => void run(), 300);
+    return () => clearTimeout(t);
+  }, [db, signature, run]);
+
+  useEffect(() => {
+    if (!db) return;
+    const onVisible = () => document.visibilityState === "visible" && void run();
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = setInterval(() => void run(), 30 * 60_000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+    };
+  }, [db, run]);
 }

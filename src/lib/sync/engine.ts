@@ -39,7 +39,7 @@ export interface SyncTransport {
 
 export const PUSH_BATCH = 200;
 export const PULL_PAGE = 500;
-const AUTO_RESOLVE: ReadonlySet<SyncEntity> = new Set(["categories", "tags"]);
+const AUTO_RESOLVE: ReadonlySet<SyncEntity> = new Set(["categories", "tags", "recurringRules", "installmentPlans"]);
 
 const cursorKey = (e: SyncEntity) => `syncCursor:${e}`;
 export const FIRST_SYNC_KEY = "firstSyncDone";
@@ -169,6 +169,12 @@ async function handleConflict(
   await db.transaction("rw", [t, db.syncQueue, db.syncConflicts], async () => {
     const local = await t.get(recordId);
     if (!local) return;
+    // 自動產生的交易（重複交易、分期）使用固定 ID：另一台裝置已先產生同一筆時，直接採用雲端版本
+    if (entity === "transactions" && isUntouchedGenerated(local as Transaction)) {
+      await db.syncQueue.bulkDelete(seqs);
+      await t.put(remote);
+      return;
+    }
     if (AUTO_RESOLVE.has(entity)) {
       await db.syncQueue.bulkDelete(seqs);
       if (local.revision > remote.revision) await keepLocalInTx(db, entity, local, remote);
@@ -178,6 +184,10 @@ async function handleConflict(
     await db.syncQueue.where("seq").anyOf(seqs).modify({ status: "conflict" });
     await db.syncConflicts.put({ id: `${entity}:${recordId}`, entity, recordId, local, remote, createdAt: nowISO() });
   });
+}
+
+function isUntouchedGenerated(t: Transaction): boolean {
+  return t.source === "recurring" && t.syncedRevision === null && t.revision === 1;
 }
 
 /** 以本機版本覆蓋雲端：以雲端 revision 為基準，revision 再 +1 後重新排入佇列 */

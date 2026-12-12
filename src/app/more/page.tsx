@@ -20,6 +20,9 @@ const GROUPS = [
     title: "記帳管理",
     items: [
       { href: "/more/accounts", label: "帳戶管理" },
+      { href: "/more/cards", label: "信用卡" },
+      { href: "/more/recurring", label: "重複交易" },
+      { href: "/more/installments", label: "分期付款" },
       { href: "/more/categories", label: "分類管理" },
       { href: "/more/tags", label: "標籤管理" },
     ],
@@ -31,7 +34,6 @@ const GROUPS = [
 ];
 
 const UPCOMING = [
-  "信用卡、重複交易、分期付款（Phase 4）",
   "iPhone 捷徑與 API Token（Phase 7）",
   "財務分析、匯入匯出、備份還原（Phase 8）",
 ];

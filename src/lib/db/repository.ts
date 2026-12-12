@@ -17,7 +17,15 @@ import type {
   Tag,
   UserSettings,
 } from "@/lib/domain/types";
-import { LedgerError, recategorizeEntries, validateEntries } from "@/lib/finance/ledger";
+import {
+  LedgerError,
+  buildAdjustmentEntries,
+  buildRefundEntries,
+  recategorizeEntries,
+  refundableAmount,
+  validateEntries,
+} from "@/lib/finance/ledger";
+import { dec } from "@/lib/money/decimal";
 import { txAccountIds, txCategoryIds } from "@/lib/finance/query";
 import { buildDefaultCategories, defaultSettings } from "@/lib/db/defaults";
 import type { FinanceDB } from "@/lib/db/local-db";
@@ -30,7 +38,7 @@ export function newRecordBase(now = nowISO()): Base {
   return { createdAt: now, updatedAt: now, revision: 1, syncedRevision: null, deletedAt: null };
 }
 
-async function enqueue(
+export async function enqueue(
   db: FinanceDB,
   entity: SyncEntity,
   record: SyncableRecord,
@@ -490,4 +498,47 @@ export async function restoreTransactions(db: FinanceDB, ids: string[]): Promise
 export async function updateSettings(db: FinanceDB, patch: Partial<UserSettings>) {
   const cur = (await db.settings.get("settings")) ?? defaultSettings(nowISO());
   await db.settings.put({ ...cur, ...patch, id: "settings", updatedAt: nowISO() });
+}
+
+// ------------------------------------------------------------------ 餘額調整與退款
+
+/** 餘額調整：留下一筆 balance_adjustment 交易（delta 為資產口徑，可為負） */
+export async function adjustAccountBalance(db: FinanceDB, account: Account, delta: string, note = "") {
+  return createTransaction(db, {
+    kind: "balance_adjustment",
+    title: "餘額調整",
+    occurredAt: toOccurredAt(localDate(), localTime()),
+    occurredDate: localDate(),
+    note,
+    entries: buildAdjustmentEntries({ accountId: account.id, amount: delta, currency: account.currency }),
+  });
+}
+
+/**
+ * 退款：沖銷原支出（負的支出），退回原帳戶（信用卡則減少欠款）。
+ * 累計退款不得超過原支出。
+ */
+export async function createRefund(
+  db: FinanceDB,
+  originalId: string,
+  p: { amount: string; date: string; time: string; note?: string },
+): Promise<Transaction> {
+  const original = await db.transactions.get(originalId);
+  if (!original || original.deletedAt || original.kind !== "expense") throw new Error("只能對支出交易退款");
+  const prior = await db.transactions.filter((t) => t.refundOfId === originalId).toArray();
+  const remaining = refundableAmount(original, prior);
+  if (dec(p.amount).gt(remaining)) throw new Error(`最多可退款 ${remaining.toFixed()}`);
+  const acc = original.entries.find((e) => e.role === "account");
+  const exp = original.entries.find((e) => e.role === "expense");
+  if (!acc?.accountId || !exp?.categoryId) throw new Error("原交易資料不完整");
+  return createTransaction(db, {
+    kind: "refund",
+    title: `退款：${original.title || "支出"}`,
+    occurredAt: toOccurredAt(p.date, p.time),
+    occurredDate: p.date,
+    note: p.note ?? "",
+    tagIds: original.tagIds,
+    refundOfId: originalId,
+    entries: buildRefundEntries({ accountId: acc.accountId, categoryId: exp.categoryId, amount: p.amount, currency: acc.currency }),
+  });
 }

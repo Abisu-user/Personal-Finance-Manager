@@ -112,3 +112,18 @@ server_seq bigint generated always as identity   -- 增量同步游標（伺服�
 ### 同步 RPC
 
 `sync_push(ops jsonb)`：在單一交易中依 `revision` 比對（若雲端 revision ≠ 本機 base revision 則寫入 `sync_conflicts` 而不覆蓋），以 `opId` 做 idempotency。詳見 `SYNC_ARCHITECTURE.md`。
+
+
+## Migration 004：重複交易與分期（Phase 4，**尚未套用到遠端**）
+
+檔案：`supabase/migrations/20261213090000_recurring_installments.sql`。只新增，不修改、不刪除既有資料。
+
+- 新表 `recurring_rules`（title、kind、amount、account_id、to_account_id、category_id、start_date、end_date、frequency、interval_count、auto_create、is_paused、last_handled_date、note、tag_ids）。
+- 新表 `installment_plans`（title、total_amount、periods、fee、first_date、account_id、category_id、generated_periods、status、note）。
+- 兩表都有 revision、deleted_at、server_seq、`set_server_seq`／`set_updated_at` 觸發器；RLS 只能讀寫自己的資料、無 DELETE 權限。
+- `sync_table_for` 加入 `recurringRules`、`installmentPlans`。
+- 附件（照片）只存在裝置，不建雲端資料表、不用 Storage。
+
+本機 Dexie `version(3)`：新增 `recurringRules`、`installmentPlans`、`attachments`；`transactions` 加上 `recurringRuleId`、`installmentPlanId`、`refundOfId` 索引。既有資料不變。
+
+**部署順序**：必須先套用 Migration 004，再部署 Phase 4 程式；否則已開同步的裝置上傳重複交易／分期時會被伺服器拒絕（顯示在同步中心的失敗項目，資料仍在本機，不會遺失）。

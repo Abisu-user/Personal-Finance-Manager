@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { computeAccountBalances } from "@/lib/finance/ledger";
-import type { Account, Category, Tag } from "@/lib/domain/types";
+import type { Account, Category, InstallmentPlan, RecurringRule, Tag } from "@/lib/domain/types";
 
 export function useAccounts(): Account[] | undefined {
   const { db } = useApp();
@@ -72,4 +72,20 @@ export function useTransactionsInRange(from: string, to: string) {
 export function usePendingSyncCount() {
   const { db } = useApp();
   return useLiveQuery(() => db.syncQueue.where("status").equals("pending").count(), [db]);
+}
+
+export function useRecurringRules(): RecurringRule[] | undefined {
+  const { db } = useApp();
+  return useLiveQuery(
+    async () => (await db.recurringRules.toArray()).filter((r) => !r.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [db],
+  );
+}
+
+export function useInstallmentPlans(): InstallmentPlan[] | undefined {
+  const { db } = useApp();
+  return useLiveQuery(
+    async () => (await db.installmentPlans.toArray()).filter((p) => !p.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [db],
+  );
 }

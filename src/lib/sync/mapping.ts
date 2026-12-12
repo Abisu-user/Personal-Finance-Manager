@@ -8,8 +8,10 @@ import type {
   Account,
   AccountType,
   Category,
+  InstallmentPlan,
   InvestmentAsset,
   InvestmentTrade,
+  RecurringRule,
   SyncEntity,
   SyncableRecord,
   Tag,
@@ -27,6 +29,8 @@ export const SYNC_ENTITIES: SyncEntity[] = [
   "transactions",
   "investmentAssets",
   "investmentTrades",
+  "recurringRules",
+  "installmentPlans",
 ];
 
 const str = (v: unknown, fallback = ""): string => (v === null || v === undefined ? fallback : String(v));
@@ -155,10 +159,46 @@ export function toRow(entity: SyncEntity, record: SyncableRecord): Row {
         note: t.note,
       };
     }
+    case "recurringRules": {
+      const r = record as RecurringRule;
+      return {
+        ...baseToRow(r),
+        title: r.title,
+        kind: r.kind,
+        amount: r.amount,
+        account_id: r.accountId,
+        to_account_id: r.toAccountId,
+        category_id: r.categoryId,
+        start_date: r.startDate,
+        end_date: r.endDate,
+        frequency: r.frequency,
+        interval_count: r.interval,
+        auto_create: r.autoCreate,
+        is_paused: r.isPaused,
+        last_handled_date: r.lastHandledDate,
+        note: r.note,
+        tag_ids: r.tagIds,
+      };
+    }
+    case "installmentPlans": {
+      const p = record as InstallmentPlan;
+      return {
+        ...baseToRow(p),
+        title: p.title,
+        total_amount: p.totalAmount,
+        periods: p.periods,
+        fee: p.fee,
+        first_date: p.firstDate,
+        account_id: p.accountId,
+        category_id: p.categoryId,
+        generated_periods: p.generatedPeriods,
+        status: p.status,
+        note: p.note,
+      };
+    }
   }
 }
-
-export type AnyRecord = Account | Category | Tag | Transaction | InvestmentAsset | InvestmentTrade;
+export type AnyRecord = Account | Category | Tag | Transaction | InvestmentAsset | InvestmentTrade | RecurringRule | InstallmentPlan;
 
 export function fromRow(entity: SyncEntity, row: Row): AnyRecord {
   const base = baseFromRow(row);
@@ -250,5 +290,38 @@ export function fromRow(entity: SyncEntity, row: Row): AnyRecord {
         transactionId: (row.transaction_id as string | null) ?? null,
         note: str(row.note),
       } satisfies InvestmentTrade;
+    case "recurringRules":
+      return {
+        ...base,
+        title: str(row.title),
+        kind: str(row.kind, "expense") as RecurringRule["kind"],
+        amount: decStr(row.amount),
+        accountId: str(row.account_id),
+        toAccountId: row.to_account_id ? str(row.to_account_id) : null,
+        categoryId: row.category_id ? str(row.category_id) : null,
+        startDate: str(row.start_date).slice(0, 10),
+        endDate: row.end_date ? str(row.end_date).slice(0, 10) : null,
+        frequency: str(row.frequency, "monthly") as RecurringRule["frequency"],
+        interval: num(row.interval_count, 1),
+        autoCreate: bool(row.auto_create),
+        isPaused: bool(row.is_paused),
+        lastHandledDate: row.last_handled_date ? str(row.last_handled_date).slice(0, 10) : null,
+        note: str(row.note),
+        tagIds: Array.isArray(row.tag_ids) ? row.tag_ids.map(String) : [],
+      } satisfies RecurringRule;
+    case "installmentPlans":
+      return {
+        ...base,
+        title: str(row.title),
+        totalAmount: decStr(row.total_amount),
+        periods: num(row.periods, 1),
+        fee: decStr(row.fee),
+        firstDate: str(row.first_date).slice(0, 10),
+        accountId: str(row.account_id),
+        categoryId: str(row.category_id),
+        generatedPeriods: num(row.generated_periods),
+        status: str(row.status, "active") as InstallmentPlan["status"],
+        note: str(row.note),
+      } satisfies InstallmentPlan;
   }
 }
