@@ -58,3 +58,13 @@ export function formatDateLabel(date: string, today = localDate()): string {
   const wd = WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   return `${m}月${d}日（${wd}）`;
 }
+
+/**
+ * 任何 ISO 時間 → 台北時間 "YYYY-MM-DDTHH:mm:ss+08:00"。
+ * 雲端 timestamptz 會以 UTC 回傳，轉回與本機相同的格式，確保字串排序與顯示一致。
+ */
+export function toTaipeiISO(value: string | Date): string {
+  const d = typeof value === "string" ? new Date(value) : value;
+  const p = parts(d, DEFAULT_TZ);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}+08:00`;
+}

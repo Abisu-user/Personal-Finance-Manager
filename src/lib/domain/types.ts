@@ -269,4 +269,16 @@ export interface SyncOperation {
   attempts: number;
   lastError: string | null;
   status: "pending" | "failed" | "conflict";
+  /** 失敗後的下次重試時間（指數退避） */
+  nextAttemptAt?: ISODateTime;
+}
+
+/** 同步衝突：本機與雲端都修改了同一筆資料，等待使用者選擇 */
+export interface SyncConflict {
+  id: string; // `${entity}:${recordId}`
+  entity: SyncEntity;
+  recordId: string;
+  local: SyncableRecord;
+  remote: SyncableRecord;
+  createdAt: ISODateTime;
 }

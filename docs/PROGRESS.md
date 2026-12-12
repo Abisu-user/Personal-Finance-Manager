@@ -1,6 +1,6 @@
 # 開發進度
 
-最後更新：2026-12-12（Phase 2 一般記帳完成）
+最後更新：2026-12-12（Phase 3 程式完成，Migration 002 已套用）
 
 ## 已完成
 
@@ -29,10 +29,19 @@
 - E2E：Playwright 加入專案（`npm run test:e2e`），預設使用電腦已安裝的 Edge，不需下載瀏覽器。
 
 ## 開發中
-- 無（等待使用者驗收 Phase 2）。
+
+**Phase 3 雲端同步與帳號**（程式與測試完成；Migration 002 已套用；Migration 003 已套用；尚待真實帳號端對端驗收）
+- Migration `20261212090000_local_first_sync.sql`（只擴充、不刪資料）：accounts／categories 加 revision、deleted_at、server_seq 等欄位；新表 tags、ledger_transactions、investment_assets、investment_trades、sync_conflicts、sync_ops；RPC `sync_push`（opId 冪等、revision 衝突偵測、分錄伺服器端驗證）、`sync_pull`（server_seq 游標、數值以字串回傳）、`delete_my_account`；drift trigger 納入版本控制。已在遠端以交易回滾方式試跑驗證。
+- 同步引擎 `src/lib/sync/`：合併同一筆的佇列項目、每批 200 筆推送、失敗指數退避、增量拉取、衝突（分類／標籤自動以 revision 較大者為準；帳戶／交易／投資由使用者在同步中心選擇）、首次同步合併同名／同 systemKey 預設分類並改寫引用。
+- 帳號：登入、註冊（確認信）、忘記密碼、變更密碼、登出（保留／移除本機資料，未同步提醒）、刪除帳號（輸入確認文字）。登入不等於開啟同步。
+- 首次登入可把訪客資料（`pfm-local`）匯入帳號資料庫，訪客資料保留。
+- 同步中心 `/more/sync`：開關、立即同步、狀態、待上傳、失敗重試、衝突比對。
+- 同步時機：開啟、回到前景、恢復網路、變更後 2 秒、每 5 分鐘、手動。
+- Dexie `version(2)`：新增 `syncConflicts` 表（既有資料不變）。
+- 尚未做：「只保留本機（標記雲端刪除）」選項；真實帳號的端對端同步測試（需先套用 Migration）。
 
 ## 尚未開始
-- Phase 3–9（見 `DEVELOPMENT_PLAN.md`）。下一階段：Phase 3 雲端同步與帳號。
+- Phase 4–9（見 `DEVELOPMENT_PLAN.md`）。
 
 ## 已確認
 - 遠端 Supabase：啟用中，既有資料 1 位使用者／3 帳戶／17 分類／0 交易，結構與差異見 `DATABASE_SCHEMA.md`。

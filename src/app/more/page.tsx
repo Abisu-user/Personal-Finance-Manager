@@ -5,9 +5,17 @@ import { ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/app-shell";
 import { NetworkBadge } from "@/components/layout/network-badge";
 import { usePendingSyncCount } from "@/hooks/use-finance-data";
+import { useApp } from "@/components/providers/app-provider";
 
 /** 只列出已能使用的功能；其他功能依開發階段加入（見 docs/PROGRESS.md） */
 const GROUPS = [
+  {
+    title: "帳號與同步",
+    items: [
+      { href: "/more/account", label: "帳號" },
+      { href: "/more/sync", label: "同步中心" },
+    ],
+  },
   {
     title: "記帳管理",
     items: [
@@ -23,7 +31,6 @@ const GROUPS = [
 ];
 
 const UPCOMING = [
-  "登入與雲端同步、同步中心（Phase 3）",
   "信用卡、重複交易、分期付款（Phase 4）",
   "iPhone 捷徑與 API Token（Phase 7）",
   "財務分析、匯入匯出、備份還原（Phase 8）",
@@ -31,17 +38,21 @@ const UPCOMING = [
 
 export default function MorePage() {
   const pending = usePendingSyncCount();
+  const { email, settings } = useApp();
+  const syncing = Boolean(email && settings?.cloudSyncEnabled);
   return (
     <div>
       <PageHeader title="更多" />
       <div className="rounded-2xl bg-surface px-4 py-3 text-sm">
-        <div className="flex items-center justify-between">
-          <span>純本機模式</span>
+        <div className="flex items-center justify-between gap-3">
+          <span className="min-w-0 truncate">{email ? email : "純本機模式（未登入）"}</span>
           <NetworkBadge />
         </div>
         <p className="mt-1 text-xs leading-relaxed text-muted">
-          資料只存在這台裝置的瀏覽器中。清除網站資料會一併刪除記帳紀錄，備份功能將於 Phase 8 加入。
-          {pending ? `　已有 ${pending} 筆變更等待啟用雲端同步。` : ""}
+          {syncing
+            ? "雲端同步已開啟，資料同時保存在這台裝置與雲端。"
+            : "資料只存在這台裝置的瀏覽器中。清除網站資料會一併刪除記帳紀錄，備份功能將於 Phase 8 加入。"}
+          {!syncing && pending ? `　已有 ${pending} 筆變更等待開啟雲端同步。` : ""}
         </p>
       </div>
 

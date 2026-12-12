@@ -15,6 +15,7 @@ import type {
   InvestmentAsset,
   InvestmentTrade,
   PriceQuote,
+  SyncConflict,
   SyncOperation,
   Tag,
   Transaction,
@@ -38,6 +39,7 @@ export class FinanceDB extends Dexie {
   settings!: EntityTable<UserSettings, "id">;
   syncQueue!: EntityTable<SyncOperation, "seq">;
   meta!: EntityTable<MetaRow, "key">;
+  syncConflicts!: EntityTable<SyncConflict, "id">;
 
   constructor(name: string) {
     super(name);
@@ -56,6 +58,10 @@ export class FinanceDB extends Dexie {
       syncQueue: "++seq, &opId, entity, recordId, status",
       meta: "key",
     });
+    // 版本 2：Phase 3 同步衝突（只新增資料表，既有資料不變）
+    this.version(2).stores({
+      syncConflicts: "id, entity, recordId, createdAt",
+    });
   }
 }
 
@@ -63,6 +69,11 @@ export const GUEST_DB_NAME = "pfm-local";
 
 export function dbNameForUser(userId: string | null): string {
   return userId ? `pfm-user-${userId}` : GUEST_DB_NAME;
+}
+
+/** 本機資料庫是否存在（不會建立新資料庫） */
+export async function databaseExists(name: string): Promise<boolean> {
+  return Dexie.exists(name);
 }
 
 let current: FinanceDB | null = null;

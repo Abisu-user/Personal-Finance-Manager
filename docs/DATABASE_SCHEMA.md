@@ -33,7 +33,16 @@
 | `transactions` 單列模型無法表示退款、繳卡費、手續費、投資、餘額調整 | **新增** `ledger_transactions` + `ledger_entries` 兩張表承接統一交易＋分錄模型。舊 `transactions` 目前 0 筆，保留不刪，標記為停用 |
 | 預設分類名稱與本機不同（如「其他支出」vs「其他」、「利息收入」vs「利息」） | 首次登入合併時依名稱對應表合併，不建立重複分類 |
 
-**以上皆尚未套用，Phase 3 實作時會先給你看 Migration 內容再套用。**
+**已處理（2026-12-12，使用者確認後套用 Migration `20261212090000_local_first_sync`）。** 套用後檢查：1 位使用者、3 帳戶（期初餘額不變，期初日期 = 建立日期）、17 分類（其中 4 個補上 system_key）、舊 transactions 0 筆，皆保留。
+
+Migration 002 內容摘要：
+- accounts／categories：新增 revision、deleted_at、server_seq 與 App 需要的欄位；放寬 account_type；移除分類名稱唯一限制。
+- 新表：tags、ledger_transactions（分錄存 jsonb，伺服器端以 `validate_ledger_entries` 驗證平衡）、investment_assets、investment_trades、sync_conflicts、sync_ops；全部 RLS（只能讀寫自己的資料，不能實體刪除）。
+- RPC：`sync_push(p_ops)`（opId 冪等、baseRevision 衝突偵測、每筆獨立錯誤）、`sync_pull(entity, after, limit)`（server_seq 游標、數值以字串回傳）、`delete_my_account()`。
+- `handle_new_user` 改為只建立 profile（預設分類由 App 建立後同步）。
+- 舊 `transactions` 表保留不用。
+
+Migration 003（`20261212100000_revoke_trigger_function_execute`）：收回 `handle_new_user()` 的 API 執行權限（Supabase 安全建議）。
 
 ## 本機資料庫（IndexedDB，Dexie 版本 1）
 
