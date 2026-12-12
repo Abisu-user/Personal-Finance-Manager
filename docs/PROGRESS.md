@@ -1,6 +1,6 @@
 # 開發進度
 
-最後更新：2026-12-12（Phase 3 程式完成，Migration 002 已套用）
+最後更新：2026-12-12（Phase 3 雲端同步與帳號完成並部署）
 
 ## 已完成
 
@@ -28,9 +28,7 @@
 - 設定：預設支出／收入分類（優先順序：手動選擇 → 預設 → 上次使用）。
 - E2E：Playwright 加入專案（`npm run test:e2e`），預設使用電腦已安裝的 Edge，不需下載瀏覽器。
 
-## 開發中
-
-**Phase 3 雲端同步與帳號**（程式與測試完成；Migration 002 已套用；Migration 003 已套用；尚待真實帳號端對端驗收）
+**Phase 3 雲端同步與帳號**（Migration 002、003 已套用；2026-12-12 使用者以真實帳號驗收：註冊確認信、登入、開啟同步、建立帳戶、記帳、第二台裝置同步；雲端核對 3 帳戶／19 分類無重複／1 交易，24 次上傳全部成功、0 衝突）
 - Migration `20261212090000_local_first_sync.sql`（只擴充、不刪資料）：accounts／categories 加 revision、deleted_at、server_seq 等欄位；新表 tags、ledger_transactions、investment_assets、investment_trades、sync_conflicts、sync_ops；RPC `sync_push`（opId 冪等、revision 衝突偵測、分錄伺服器端驗證）、`sync_pull`（server_seq 游標、數值以字串回傳）、`delete_my_account`；drift trigger 納入版本控制。已在遠端以交易回滾方式試跑驗證。
 - 同步引擎 `src/lib/sync/`：合併同一筆的佇列項目、每批 200 筆推送、失敗指數退避、增量拉取、衝突（分類／標籤自動以 revision 較大者為準；帳戶／交易／投資由使用者在同步中心選擇）、首次同步合併同名／同 systemKey 預設分類並改寫引用。
 - 開啟網站時未登入 → 先顯示登入畫面（登入／註冊／忘記密碼），登入後進入首頁；可選「暫不登入，只在這台裝置使用」（選擇記在 localStorage，登入或登出時清除）。信件落地頁 `/auth/callback` 不需先登入。
@@ -39,7 +37,10 @@
 - 同步中心 `/more/sync`：開關、立即同步、狀態、待上傳、失敗重試、衝突比對。
 - 同步時機：開啟、回到前景、恢復網路、變更後 2 秒、每 5 分鐘、手動。
 - Dexie `version(2)`：新增 `syncConflicts` 表（既有資料不變）。
-- 尚未做：「只保留本機（標記雲端刪除）」選項；真實帳號的端對端同步測試（需先套用 Migration）。
+- 尚未做：「只保留本機（標記雲端刪除）」選項。
+
+## 開發中
+- 無。下一階段：Phase 4 進階記帳（信用卡、重複交易、分期付款）。
 
 ## 尚未開始
 - Phase 4–9（見 `DEVELOPMENT_PLAN.md`）。
@@ -48,7 +49,7 @@
 - 2026-12-12 17:56（台北）：原帳號（2026-11-04 建立）在 Supabase 後台被刪除，連帶刪除雲端的 3 個帳戶（台新銀行 30000、現金 5000、日常現金 5000）與 17 個分類；當時無交易。起因是用同一信箱「註冊」時 Supabase 不寄信也不報錯，畫面卻顯示「已寄出確認信」。已修正為提示「此電子郵件已經註冊過，請直接登入」。之後以同一信箱重新註冊（新帳號）。
 
 ## 已確認
-- 遠端 Supabase：啟用中，既有資料 1 位使用者／3 帳戶／17 分類／0 交易，結構與差異見 `DATABASE_SCHEMA.md`。
+- 遠端 Supabase：啟用中。目前 1 位使用者（2026-12-12 重新註冊），資料由 App 同步上傳；結構見 `DATABASE_SCHEMA.md`。
 - GitHub（`Abisu-user/Personal-Finance-Manager`）與 Vercel 已由使用者設定完成（2026-12-12）。部署仍依規則：Production 需使用者確認。
 - 備份功能維持在 Phase 8，不提前。
 
