@@ -2,7 +2,6 @@
  * 捷徑 API 處理函式（與框架無關）：Next.js Route Handler（Vercel）與 Cloudflare Worker 共用。
  * 以 anon key 呼叫 Supabase 的 shortcut_* 函式（Token 驗證、速率限制、寫入都在資料庫內完成），不使用 Service Role Key。
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   API_VERSION,
   ERRORS,
@@ -24,10 +23,41 @@ export interface ShortcutEnv {
   rethrow?: (e: unknown) => void;
 }
 
-/** 每個請求建立自己的 client（Cloudflare Worker 不可跨請求共用 I/O 物件） */
-function db(env: ShortcutEnv): SupabaseClient {
-  if (!env.supabaseUrl || !env.supabaseKey) throw new ShortcutError("unavailable", "伺服器尚未設定雲端資料庫");
-  return createClient(env.supabaseUrl, env.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } });
+/**
+ * 直接呼叫 Supabase 的資料庫函式（PostgREST /rest/v1/rpc/<name>），與 supabase-js 的 rpc() 送出的請求相同，
+ * 但不必每個請求建立完整的 supabase-js client：Cloudflare 免費方案每個請求只有 10ms CPU。
+ */
+interface RpcError {
+  code?: string;
+  message?: string;
+}
+type RpcResult = { data: unknown; error: RpcError | null };
+type Rpc = (fn: string, args: Record<string, unknown>) => Promise<RpcResult>;
+
+function db(env: ShortcutEnv): Rpc {
+  const { supabaseUrl: url, supabaseKey: key } = env;
+  if (!url || !key) throw new ShortcutError("unavailable", "伺服器尚未設定雲端資料庫");
+  return async (fn, args) => {
+    let res: Response;
+    try {
+      res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/${fn}`, {
+        method: "POST",
+        headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(args),
+      });
+    } catch {
+      return { data: null, error: { message: "network" } };
+    }
+    const text = await res.text();
+    let body: unknown = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      return { data: null, error: { message: "invalid_response" } };
+    }
+    if (!res.ok) return { data: null, error: (body as RpcError | null) ?? { message: String(res.status) } };
+    return { data: body, error: null };
+  };
 }
 
 const HEADERS = { "Cache-Control": "private, no-store", "X-API-Version": API_VERSION };
@@ -49,10 +79,10 @@ function asCode(v: unknown): ErrorCode | null {
 }
 
 /** 驗證 Token（計入每分鐘 30 次的速率限制）並取得使用者的帳戶與分類 */
-async function loadContext(client: SupabaseClient, request: Request, scope: "lookup:read" | "transactions:write") {
+async function loadContext(rpc: Rpc, request: Request, scope: "lookup:read" | "transactions:write") {
   const token = tokenFromHeader(request.headers.get("authorization"));
   if (!token) throw new ShortcutError("unauthorized");
-  const { data, error } = await client.rpc("shortcut_context", { p_token: token });
+  const { data, error } = await rpc("shortcut_context", { p_token: token });
   if (error) throw new ShortcutError("unavailable");
   const code = asCode((data as { error?: string } | null)?.error);
   if (code) throw new ShortcutError(code);
@@ -61,8 +91,8 @@ async function loadContext(client: SupabaseClient, request: Request, scope: "loo
   return { token, ctx };
 }
 
-async function insertTransaction(client: SupabaseClient, token: string, tx: Record<string, unknown>) {
-  const { data, error } = await client.rpc("shortcut_insert", { p_token: token, p_tx: tx });
+async function insertTransaction(rpc: Rpc, token: string, tx: Record<string, unknown>) {
+  const { data, error } = await rpc("shortcut_insert", { p_token: token, p_tx: tx });
   if (error) {
     // 資料庫觸發器的分錄驗證錯誤（例如「分錄不平衡」）
     if (error.code === "P0001") throw new ShortcutError("invalid_request", error.message);
@@ -122,10 +152,10 @@ export async function handleTransactions(request: Request, env: ShortcutEnv): Pr
       throw new ShortcutError("invalid_json");
     }
     const req = parseRequest(body, request.headers.get("idempotency-key"));
-    const client = db(env);
-    const { token, ctx } = await loadContext(client, request, "transactions:write");
+    const rpc = db(env);
+    const { token, ctx } = await loadContext(rpc, request, "transactions:write");
     const tx = buildShortcutTransaction(ctx, req);
-    const r = await insertTransaction(client, token, {
+    const r = await insertTransaction(rpc, token, {
       kind: tx.kind,
       title: tx.title,
       note: tx.note,
