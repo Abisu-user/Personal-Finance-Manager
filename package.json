@@ -12,7 +12,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "cf:build": "node scripts/build-cloudflare.mjs",
+    "cf:typecheck": "tsc --noEmit -p cloudflare/tsconfig.json",
+    "cf:dev": "wrangler dev --port 8787 --env-file .env.local",
+    "cf:deploy": "npm run cf:build && wrangler deploy",
+    "cf:secrets": "node scripts/cloudflare-secrets.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.1",
@@ -42,7 +47,8 @@
     "fake-indexeddb": "^6.2.9",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   },
   "engines": {
     "node": ">=20.9"

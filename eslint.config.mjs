@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Cloudflare 本機執行環境的暫存檔
+    ".wrangler/**",
   ]),
 ]);
 

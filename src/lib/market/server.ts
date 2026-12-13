@@ -1,29 +1,8 @@
 import { cacheLife } from "next/cache";
-import { parseTpexMonth, parseTwseMonth, tpexMonthUrl, twseMonthUrl, type MonthQuotes, type TwMarket } from "@/lib/market/parse";
+import { fetchMonthUncached } from "@/lib/market/month-api";
+import type { TwMarket } from "@/lib/market/parse";
 
-const UA = "Mozilla/5.0 (compatible; PersonalFinanceManager/1.0)";
-
-async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(10_000), cache: "no-store" });
-  if (!res.ok) throw new Error(`上游回應 ${res.status}`);
-  const text = await res.text();
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error("上游回應格式錯誤");
-  }
-}
-
-/** 先查上市，再查上櫃（或依提示的市場）。查無資料回傳 null；上游失敗會丟出錯誤（不會被快取）。 */
-async function fetchMonthUncached(symbol: string, month: string, hint: TwMarket | null): Promise<MonthQuotes | null> {
-  const order: TwMarket[] = hint === "TWO" ? ["TWO", "TW"] : ["TW", "TWO"];
-  for (const m of order) {
-    const json = await getJson(m === "TW" ? twseMonthUrl(symbol, month) : tpexMonthUrl(symbol, month));
-    const r = m === "TW" ? parseTwseMonth(json, symbol, month) : parseTpexMonth(json, symbol, month);
-    if (r) return r;
-  }
-  return null;
-}
+/** Next.js（Vercel）伺服器端快取。Cloudflare 版的快取在 cloudflare/worker.ts。 */
 
 /** 已結束的月份：資料不會再變，長時間快取 */
 export async function fetchPastMonth(symbol: string, month: string, hint: TwMarket | null) {

@@ -1,0 +1,20 @@
+// Cloudflare Workers（免費方案）部署設定。網站頁面是 Next.js 靜態輸出（npm run cf:build → out/），
+// 由靜態資源直接提供（免費、不限次數、不計入每日 10 萬次請求）；只有 /api/* 進入 Worker。
+// Supabase 網址與 key 以 Worker Secret 設定（npm run cf:secrets），不寫在這裡。
+// 沒有排程（Cron Trigger）：行情在使用者打開 App 時更新，與 Vercel 版相同。
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "personal-finance-manager",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "out",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}

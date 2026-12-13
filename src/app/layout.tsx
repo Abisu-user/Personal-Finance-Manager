@@ -19,6 +19,8 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
   },
   formatDetection: { telephone: false },
+  // Cloudflare 靜態輸出不使用 app/manifest.ts（由 scripts/build-cloudflare.mjs 產生同內容的檔案），需手動連結
+  ...(process.env.PFM_TARGET === "cloudflare" ? { manifest: "/manifest.webmanifest" } : {}),
 };
 
 export const viewport: Viewport = {

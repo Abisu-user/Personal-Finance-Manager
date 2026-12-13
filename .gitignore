@@ -49,3 +49,8 @@ supabase/.branches/
 # playwright
 /test-results/
 /playwright-report/
+
+# cloudflare
+/.wrangler/
+
+.dev.vars*
