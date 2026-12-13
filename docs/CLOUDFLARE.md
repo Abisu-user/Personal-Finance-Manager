@@ -54,7 +54,9 @@ PW_TARGET=cloudflare npx playwright test   # E2E 改測 Cloudflare 版（wrangle
 
 ## 免費額度
 
-- Worker 大小：849 KiB（gzip 175 KiB）；靜態檔 173 個（上限 20,000）。
+- Worker 大小：94 KiB（gzip 26 KiB）；靜態檔 173 個（上限 20,000）。
+- 實測 CPU（2026-12-13，wrangler tail）：捷徑 API 0–5ms、行情轉接 1–3ms（上限 10ms）。捷徑 API 直接呼叫 PostgREST 的 `/rest/v1/rpc/shortcut_*`，不每次建立 supabase-js client（原本 6–15ms）。
+- 線上驗證：Edge 實測 Service Worker 啟用、manifest 正確、離線可開啟已造訪過的頁面（離線快取邏輯與 Vercel 版相同：頁面的程式檔在第一次線上開啟時才快取）。
 - 只有捷徑與行情會用到 Worker 請求；行情在打開 App 時依持有資產更新，沒有排程、沒有輪詢。
 - 帳號目前只有這一個 Worker；LiftLog 部署到同一帳號後共用每日 10 萬次。
 
