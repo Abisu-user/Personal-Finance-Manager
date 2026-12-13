@@ -126,7 +126,8 @@
 - 網址：https://personal-finance-manager.abisu.workers.dev（Worker `personal-finance-manager`，免費方案）。
 - 資料庫：沿用原 Supabase 專案，沒有 Migration、沒有改資料。
 - 2026-12-13 使用者已在 Supabase Auth Redirect URLs 新增 Cloudflare 網址；電腦端測試沒有問題。
-- 待使用者：iPhone 驗收（加入主畫面、離線、捷徑記帳）；舊網址本機資料先同步或備份。
+- 2026-12-13 使用者 iPhone 驗收通過（含 Phase 7 捷徑、Phase 8 功能）。
+- 待決定：合併到 main 的方式（推送 main 會觸發 Vercel 正式部署）。
 
 ## 尚未開始
 - Phase 9（見 `DEVELOPMENT_PLAN.md`）。
