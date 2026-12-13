@@ -82,6 +82,11 @@ https://personal-finance-manager.abisu.workers.dev/**
 
 只要把捷徑裡的網址前半段換成 `https://personal-finance-manager.abisu.workers.dev`，其他（方法、標頭 `Authorization: Bearer <Token>`、JSON 內容）都不變，原本的 Token 可以沿用。
 
+## Vercel 自動建置已停止（2026-12-13 使用者決定）
+
+正式網站改為 Cloudflare。`vercel.json` 設定 `git.deploymentEnabled: false`：推送到 GitHub 不再觸發 Vercel 建置（Vercel 免費額度已用完）。
+Vercel 專案、既有部署、環境變數都保留；需要時可手動部署（`npx vercel --prod`，需使用者確認），或刪除該設定恢復自動建置。
+
 ## 回退
 
 Vercel 專案、部署、環境變數都沒有動，Vercel 正式網站照常運作。Cloudflare 有問題時繼續使用 Vercel 網址即可；

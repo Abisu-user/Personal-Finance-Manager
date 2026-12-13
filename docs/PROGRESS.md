@@ -120,14 +120,14 @@
   - 記帳頁支援網址帶入期間、種類、分類、帳戶、標籤篩選（改用 `useSearchParams`，站內連結切換也會套用）。
 - 測試（全部）：單元 146 項（新增分析 8）、E2E 27 項（新增分析頁 1；各寬度無水平溢出，320px 截圖檢查）通過。
 
-**Cloudflare 部署**（分支 `cloudflare`，從 `phase-8` 延伸；只在本機提交，未推送以免觸發 Vercel 測試版建置）
+**Cloudflare 部署**（分支 `cloudflare`，從 `phase-8` 延伸；2026-12-13 驗收通過，與 Phase 7、8 一起合併到 main）
 - 原因：Vercel Team 的 Fast Origin Transfer 免費額度用完。Vercel 版保留不動，兩邊可各自部署。
 - 架構：Next.js 靜態輸出＋Cloudflare 靜態資源；`cloudflare/worker.ts` 只處理 `/api/*`（捷徑、行情），與 Vercel 版共用處理函式。細節見 `CLOUDFLARE.md`。
 - 網址：https://personal-finance-manager.abisu.workers.dev（Worker `personal-finance-manager`，免費方案）。
 - 資料庫：沿用原 Supabase 專案，沒有 Migration、沒有改資料。
 - 2026-12-13 使用者已在 Supabase Auth Redirect URLs 新增 Cloudflare 網址；電腦端測試沒有問題。
 - 2026-12-13 使用者 iPhone 驗收通過（含 Phase 7 捷徑、Phase 8 功能）。
-- 待決定：合併到 main 的方式（推送 main 會觸發 Vercel 正式部署）。
+- 使用者決定（2026-12-13）：合併到 main 並推送；加 `vercel.json` 停止 Vercel 自動建置，正式網站改為 Cloudflare。
 
 ## 尚未開始
 - Phase 9（見 `DEVELOPMENT_PLAN.md`）。

@@ -9,6 +9,7 @@
 - 覆蓋既有環境變數、提交 `.env.local`、在前端使用 Service Role Key。
 - 強制覆寫 Git 歷史。
 - 部署到 Vercel 正式環境（Preview 也需先告知）。
+- 部署到 Cloudflare（`npm run cf:deploy`，2026-12-13 起為正式網站，見 `docs/CLOUDFLARE.md`）。
 - 建立新的 Supabase 專案、引入付費服務。
 
 ## 架構原則
