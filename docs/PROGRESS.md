@@ -1,6 +1,6 @@
 # 開發進度
 
-最後更新：2026-12-13（Phase 8 完成：資料管理與財務分析，分支 `phase-8`，尚未推送；Phase 7 測試版驗收中）
+最後更新：2026-12-13（新增 Cloudflare 免費部署，分支 `cloudflare`，見 `CLOUDFLARE.md`；Phase 7、8 測試版驗收中）
 
 ## 已完成
 
@@ -119,6 +119,13 @@
   - 報表：月報（較上月與去年同月、每日收支、分類、最大筆支出）、年報（較去年、每月收支圖與表、分類）。
   - 記帳頁支援網址帶入期間、種類、分類、帳戶、標籤篩選（改用 `useSearchParams`，站內連結切換也會套用）。
 - 測試（全部）：單元 146 項（新增分析 8）、E2E 27 項（新增分析頁 1；各寬度無水平溢出，320px 截圖檢查）通過。
+
+**Cloudflare 部署**（分支 `cloudflare`，從 `phase-8` 延伸；只在本機提交，未推送以免觸發 Vercel 測試版建置）
+- 原因：Vercel Team 的 Fast Origin Transfer 免費額度用完。Vercel 版保留不動，兩邊可各自部署。
+- 架構：Next.js 靜態輸出＋Cloudflare 靜態資源；`cloudflare/worker.ts` 只處理 `/api/*`（捷徑、行情），與 Vercel 版共用處理函式。細節見 `CLOUDFLARE.md`。
+- 網址：https://personal-finance-manager.abisu.workers.dev（Worker `personal-finance-manager`，免費方案）。
+- 資料庫：沿用原 Supabase 專案，沒有 Migration、沒有改資料。
+- 待使用者：Supabase Auth Redirect URLs 新增 Cloudflare 網址；以真實帳號與 iPhone 驗收；舊網址本機資料先同步或備份。
 
 ## 尚未開始
 - Phase 9（見 `DEVELOPMENT_PLAN.md`）。
